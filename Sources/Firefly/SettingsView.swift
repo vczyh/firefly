@@ -52,6 +52,7 @@ struct SettingsView: View {
     @ObservedObject var preferences: PreferencesStore
     @ObservedObject var updates: UpdateCoordinator
     let windows: WindowCoordinator
+    @ObservedObject var notifications: NotificationService
     @StateObject private var login = LaunchAtLoginController()
     @State private var section = SettingsSection.general
 
@@ -82,7 +83,11 @@ struct SettingsView: View {
         }
         .frame(width: 580, height: 394)
         .tint(FireflyTheme.gold)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh() }
+        .onAppear { Task { await notifications.refreshAuthorizationStatus() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            login.refresh()
+            Task { await notifications.refreshAuthorizationStatus() }
+        }
     }
 
     private var sidebar: some View {
@@ -125,6 +130,15 @@ struct SettingsView: View {
         }
     }
 
+    private var showNotificationSettings: Bool {
+        preferences.notificationsEnabled && notifications.isDeniedInSystemSettings
+    }
+
+    private var notificationsNote: String? {
+        if !notifications.isBundled || showNotificationSettings { return notifications.statusNote }
+        return "Notify when a session starts or ends."
+    }
+
     private var general: some View {
         VStack(spacing: 12) {
             FireflyCard {
@@ -155,7 +169,17 @@ struct SettingsView: View {
                     toggle("Show Countdown in Menu Bar", $preferences.showCountdownInMenuBar,
                            note: "Time remaining in a timed session.")
                     rule
-                    toggle("Session Notifications", $preferences.notificationsEnabled, note: "Notify when a session starts or ends.")
+                    SettingRow(title: "Session Notifications", note: notificationsNote) {
+                        if showNotificationSettings {
+                            Button("Open Settings") { notifications.openSystemSettings() }
+                                .controlSize(.small).fixedSize()
+                        }
+                        Toggle("Session Notifications", isOn: $preferences.notificationsEnabled)
+                            .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                            .onChange(of: preferences.notificationsEnabled) { enabled in
+                                if enabled { notifications.requestAuthorization() }
+                            }
+                    }
                 }
             }
         }

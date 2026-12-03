@@ -72,7 +72,7 @@ final class FireflyAppModel: ObservableObject {
         session = SessionManager(preferences: preferences)
         updates = UpdateCoordinator(preferences: preferences)
         triggers = TriggerCoordinator(preferences: preferences, session: session, monitor: monitor)
-        windows = WindowCoordinator(preferences: preferences, updates: updates, session: session)
+        windows = WindowCoordinator(preferences: preferences, updates: updates, session: session, notifications: notifications)
 
         menuList = MenuListViewModel(session: session, updates: updates)
         session.$mode.map { $0 != nil }.removeDuplicates().assign(to: &$isAwake)

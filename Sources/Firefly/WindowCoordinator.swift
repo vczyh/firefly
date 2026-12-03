@@ -25,20 +25,22 @@ final class WindowCoordinator {
     let preferences: PreferencesStore
     let updates: UpdateCoordinator
     private let session: SessionManager
+    private let notifications: NotificationService
     private var pickerWindow: NSWindowController?
     private var settingsWindow: NSWindowController?
     private var updateWindow: NSWindowController?
 
-    init(preferences: PreferencesStore, updates: UpdateCoordinator, session: SessionManager) {
+    init(preferences: PreferencesStore, updates: UpdateCoordinator, session: SessionManager, notifications: NotificationService) {
         self.preferences = preferences
         self.updates = updates
         self.session = session
+        self.notifications = notifications
     }
 
     func showSettings() {
         if settingsWindow == nil {
             settingsWindow = makeWindow(title: "Firefly Settings", view: SettingsView(
-                preferences: preferences, updates: updates, windows: self
+                preferences: preferences, updates: updates, windows: self, notifications: notifications
             ))
         }
         show(settingsWindow)
