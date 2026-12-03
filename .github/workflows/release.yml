@@ -20,6 +20,7 @@ concurrency:
 jobs:
   release:
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +37,7 @@ jobs:
             VERSION="$INPUT_VERSION"
           else
             VERSION="${REF_NAME#v}"
+            git fetch --quiet --force origin "refs/tags/$REF_NAME:refs/tags/$REF_NAME" || true
           fi
           bash scripts/validate-version.sh "$VERSION"
           if [[ "$EVENT_NAME" == push && "$(git tag -l "$REF_NAME" --format='%(contents:subject)')" == "Firefly v$VERSION (published by scripts/release.sh)" ]]; then

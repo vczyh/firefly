@@ -15,10 +15,18 @@ final class NotificationService: ObservableObject {
             statusNote = "Notifications require the packaged Firefly.app."
             return
         }
-        authorizationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        authorizationStatus = await Self.currentAuthorizationStatus()
         statusNote = authorizationStatus == .denied
             ? "Notifications are turned off in System Settings → Notifications."
             : nil
+    }
+
+    private nonisolated static func currentAuthorizationStatus() async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
     }
 
     func requestAuthorization() {
