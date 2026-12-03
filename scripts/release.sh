@@ -32,7 +32,7 @@ if ! $dry_run; then
 fi
 package_args=(--version "$version")
 if $universal; then package_args+=(--universal); fi
-release_args=(release create "v$version" "dist/Firefly-$version.zip" "dist/Firefly-$version.dmg" dist/checksums.txt --repo "$repo" --title "Firefly v$version" --generate-notes --verify-tag)
+release_args=(release create "v$version" "dist/Firefly-$version.zip" "dist/Firefly-$version.dmg" dist/checksums.txt --repo "$repo" --title "v$version" --generate-notes --verify-tag)
 if $prerelease; then release_args+=(--prerelease); fi
 print_command() { printf '%q ' "$@"; printf '\n'; }
 swift test
