@@ -129,7 +129,7 @@ struct SettingsView: View {
         VStack(spacing: 12) {
             FireflyCard {
                 VStack(spacing: 0) {
-                    toggle("Launch at Login", Binding(get: { login.enabled }, set: login.setEnabled),
+                    toggle("Launch at Login", Binding(get: { login.enabled }, set: { login.setEnabled($0) }),
                            note: login.statusNote, enabled: login.isBundled)
                     rule
                     toggle("Activate on Launch", $preferences.activateOnLaunch, note: "Start your default session when Firefly opens.")
