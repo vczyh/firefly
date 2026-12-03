@@ -29,8 +29,8 @@ public final class PowerAssertionController: PowerAssertionControlling {
 
     public func activate(allowDisplaySleep: Bool) throws {
         let desired = allowDisplaySleep
-            ? [kIOPMAssertionTypePreventUserIdleSystemSleep]
-            : [kIOPMAssertionTypePreventUserIdleSystemSleep, kIOPMAssertionTypePreventUserIdleDisplaySleep]
+            ? [kIOPMAssertionTypePreventUserIdleSystemSleep, kIOPMAssertionTypePreventSystemSleep]
+            : [kIOPMAssertionTypePreventUserIdleSystemSleep, kIOPMAssertionTypePreventSystemSleep, kIOPMAssertionTypePreventUserIdleDisplaySleep]
         var created: [(type: String, id: IOPMAssertionID)] = []
         do {
             for type in desired where !assertions.contains(where: { $0.type == type }) {

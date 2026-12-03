@@ -128,53 +128,58 @@ struct SessionManagerTests {
         }, relinquish: { events.append("release \($0)") })
         let session = SessionManager(power: power, preferences: prefs)
         let display = kIOPMAssertionTypePreventUserIdleDisplaySleep
-        let system = kIOPMAssertionTypePreventUserIdleSystemSleep
+        let idleSystem = kIOPMAssertionTypePreventUserIdleSystemSleep
+        let system = kIOPMAssertionTypePreventSystemSleep
 
         try session.start(mode: .indefinite)
-        #expect(power.currentAssertionTypes == [system, display])
+        #expect(power.currentAssertionTypes == [idleSystem, system, display])
 
         prefs.allowDisplaySleep = true
         #expect(session.allowDisplaySleep)
-        #expect(power.currentAssertionTypes == [system])
+        #expect(power.currentAssertionTypes == [idleSystem, system])
 
         session.allowDisplaySleep = false
         #expect(!prefs.allowDisplaySleep)
-        #expect(power.currentAssertionTypes == [system, display])
+        #expect(power.currentAssertionTypes == [idleSystem, system, display])
 
         session.stop()
         #expect(power.currentAssertionTypes.isEmpty)
-        #expect(events == [system, display, "release 2", display, "release 1", "release 3"])
+        #expect(events == [idleSystem, system, display, "release 3", display, "release 1", "release 2", "release 4"])
     }
 
     @Test func failedSwitchEndsSessionAndReleasesOldAssertion() throws {
         let suite = try DefaultsSuite()
         let prefs = PreferencesStore(defaults: suite.defaults)
         prefs.allowDisplaySleep = true
+        var nextID: IOPMAssertionID = 0
         var released: [IOPMAssertionID] = []
         let power = PowerAssertionController(create: { type in
             if type == kIOPMAssertionTypePreventUserIdleDisplaySleep { throw UpdateError.message("unavailable") }
-            return 1
+            nextID += 1
+            return nextID
         }, relinquish: { released.append($0) })
         let session = SessionManager(power: power, preferences: prefs)
         try session.start(mode: .indefinite)
         session.allowDisplaySleep = false
         #expect(session.mode == nil)
         #expect(session.lastStopReason == .assertionFailed("unavailable"))
-        #expect(released == [1])
+        #expect(released == [1, 2])
     }
 
     @Test func partialActivationFailureRollsBackCreatedAssertion() {
+        var nextID: IOPMAssertionID = 6
         var released: [IOPMAssertionID] = []
         let power = PowerAssertionController(create: { type in
             if type == kIOPMAssertionTypePreventUserIdleDisplaySleep { throw UpdateError.message("display failed") }
-            return 7
+            nextID += 1
+            return nextID
         }, relinquish: { released.append($0) })
         let session = SessionManager(power: power)
         #expect(throws: Error.self) { try session.start(mode: .indefinite) }
         #expect(session.mode == nil)
         #expect(session.lastStopReason == nil)
         #expect(power.currentAssertionTypes.isEmpty)
-        #expect(released == [7])
+        #expect(released == [7, 8])
     }
 
     @Test func countdownFormatting() {
