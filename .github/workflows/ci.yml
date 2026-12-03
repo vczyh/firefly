@@ -1,0 +1,15 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n scripts/package.sh && bash -n scripts/release.sh && bash -n scripts/validate-version.sh
+      - run: swift build
+      - run: swift test
+      - run: ./scripts/package.sh
+      - run: |
+          (cd dist && shasum -a 256 -c checksums.txt)
+          codesign --verify --deep --strict dist/Firefly.app
+          test -f dist/Firefly.app/Contents/Resources/AppIcon.icns

@@ -1,0 +1,70 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version (without v)
+        required: true
+        type: string
+      prerelease:
+        description: Mark as prerelease
+        default: false
+        type: boolean
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Derive version
+        id: release
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="${REF_NAME#v}"
+          fi
+          bash scripts/validate-version.sh "$VERSION"
+          if [[ "$EVENT_NAME" == push && "$(git tag -l "$REF_NAME" --format='%(contents:subject)')" == "Firefly v$VERSION (published by scripts/release.sh)" ]]; then
+            echo "local=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$EVENT_NAME" == workflow_dispatch ]] && git show-ref --verify --quiet "refs/tags/v$VERSION"; then
+            git checkout --detach "refs/tags/v$VERSION"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ "${VERSION%%+*}" == *-* || "$INPUT_PRERELEASE" == true ]]; then
+            echo "PRERELEASE=true" >> "$GITHUB_ENV"
+          else
+            echo "PRERELEASE=false" >> "$GITHUB_ENV"
+          fi
+      - run: swift test
+        if: steps.release.outputs.local != 'true'
+      - name: Package universal application
+        if: steps.release.outputs.local != 'true'
+        run: ./scripts/package.sh --universal --version "$VERSION"
+      - name: Publish release
+        if: steps.release.outputs.local != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          args=(--title "Firefly v$VERSION" --generate-notes --target "$(git rev-parse HEAD)")
+          if [[ "$PRERELEASE" == true ]]; then args+=(--prerelease); fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "dist/Firefly-$VERSION.zip" "dist/Firefly-$VERSION.dmg" dist/checksums.txt --clobber
+          else
+            gh release create "v$VERSION" "dist/Firefly-$VERSION.zip" "dist/Firefly-$VERSION.dmg" dist/checksums.txt "${args[@]}"
+          fi
