@@ -1,8 +1,13 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v*']
+  pull_request:
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: bash -n scripts/package.sh && bash -n scripts/release.sh && bash -n scripts/validate-version.sh
