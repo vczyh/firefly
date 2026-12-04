@@ -78,13 +78,19 @@ log = subprocess.check_output([
     "--format=%H%x00%h%x00%s%x00%b", revision_range, "--",
 ])
 fields = log.decode("utf-8", errors="replace").split("\0")[:-1]
-# Consume existing Markdown links intact before matching parenthesized PR numbers.
-pr_reference = re.compile(r"\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|(?<=\()#([0-9]+)(?=\))")
+# Consume existing inline code or Markdown links intact before matching PR numbers / @mentions.
+pr_reference = re.compile(r"`[^`]*`|\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|(?<=\()#([0-9]+)(?=\))")
+mention_reference = re.compile(r"`[^`]*`|\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|(?<![A-Za-z0-9_])(@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)")
 
 
 def link_pr(match):
     number = match.group(1)
     return f"[#{number}]({base}/pull/{number})" if number else match.group()
+
+
+def format_summary(text):
+    linked = pr_reference.sub(link_pr, text)
+    return mention_reference.sub(lambda m: f"`{m.group(1)}`" if m.group(1) else m.group(), linked)
 
 
 found = False
@@ -97,9 +103,9 @@ for i in range(0, len(fields), 4):
     if merge:
         number = merge.group(1)
         summary = next((line.strip() for line in body.splitlines() if line.strip()), subject)
-        print(f"- {summary} ([#{number}]({base}/pull/{number}), {commit})")
+        print(f"- {format_summary(summary)} ([#{number}]({base}/pull/{number}), {commit})")
     else:
-        print(f"- {pr_reference.sub(link_pr, subject)} ({commit})")
+        print(f"- {format_summary(subject)} ({commit})")
     found = True
 
 if not found:

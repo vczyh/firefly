@@ -249,11 +249,6 @@ struct SettingsView: View {
                     rule
                     toggle("Include Pre-releases", $preferences.includePrereleases)
                     rule
-                    SettingRow(title: "Repository") {
-                        Text(AppMetadata.githubRepository)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    rule
                     SettingRow(title: "Last Checked") {
                         if let date = preferences.lastUpdateCheckDate {
                             Text(date, style: .relative).font(.caption).foregroundStyle(.secondary).help(date.formatted())
@@ -365,7 +360,7 @@ struct SettingsView: View {
                                 }
                                 .padding(.trailing, 4)
                             } else {
-                                Text(releaseNotes(release, stripFooter: false))
+                                Text(releaseNotes(release, stripFooter: true))
                                     .font(.system(size: 12))
                                     .foregroundStyle(.primary)
                                     .lineSpacing(3.5)
@@ -379,21 +374,16 @@ struct SettingsView: View {
 
                     Divider()
 
-                    Label(installability.explanation, systemImage: "info.circle")
-                        .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if case .supported = installability {} else {
+                        Label(installability.explanation, systemImage: "info.circle")
+                            .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     HStack(spacing: 8) {
                         Button("Skip Version") { updates.skipVersion(release.tag_name) }
                             .buttonStyle(.bordered).controlSize(.small)
                             .disabled(updates.isBusy)
-                        Link(destination: release.html_url) {
-                            Label("GitHub", systemImage: "arrow.up.right.square")
-                                .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 6).frame(height: 24)
-                        }
-                        .buttonStyle(FireflyInteractiveStyle(radius: 6))
-                        .help("View release on GitHub")
                         Spacer(minLength: 0)
                         if case .readyToInstall(let app, _) = updates.state {
                             let reveal = { NSWorkspace.shared.activateFileViewerSelecting([app]) }
