@@ -5,11 +5,13 @@ import FireflyCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = FireflyAppModel()
+    private var cardMenuBar: CardMenuBarController?
     private var deadlineObservation: AnyCancellable?
     private var countdown: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        cardMenuBar = CardMenuBarController(model: model)
         model.session.onSessionStarted = { [weak model] _ in
             guard let model, model.preferences.notificationsEnabled else { return }
             model.notifications.send(title: "Firefly is awake", body: "Your Mac will stay awake for this session.")
@@ -47,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        cardMenuBar?.teardown()
+        cardMenuBar = nil
         deadlineObservation = nil
         countdown = nil
         model.triggers.stop()

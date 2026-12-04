@@ -9,6 +9,7 @@ struct PopoverView: View {
     let windows: WindowCoordinator
     @ObservedObject var menuList: MenuListViewModel
     var onVisibilityChange: (Bool) -> Void = { _ in }
+    var onDismiss: () -> Void = {}
     @State private var tab = SessionTab.quick
     @State private var errorMessage: String?
     @State private var minutes = 45
@@ -282,10 +283,11 @@ struct PopoverView: View {
 
     private func closeMenuBarWindow() {
         onVisibilityChange(false)
+        onDismiss()
         let popoverWindow = popoverHost.window
         dismiss()
         if let popoverWindow, popoverWindow.isVisible {
-            popoverWindow.close()
+            popoverWindow.orderOut(nil)
         }
     }
 

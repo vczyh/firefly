@@ -22,15 +22,6 @@ struct FireflyMenuScenes: Scene {
     }
 
     var body: some Scene {
-        MenuBarExtra(isInserted: .constant(style.menuBarStyle == .card)) {
-            PopoverView(session: model.session, preferences: model.preferences, updates: model.updates,
-                        windows: model.windows, menuList: model.menuList,
-                        onVisibilityChange: { model.setPopoverOpen($0) })
-        } label: {
-            FireflyMenuLabel(model: model)
-        }
-        .menuBarExtraStyle(.window)
-
         MenuBarExtra(isInserted: .constant(style.menuBarStyle == .list)) {
             MenuListContent(model: model)
         } label: {
