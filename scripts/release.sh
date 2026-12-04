@@ -32,7 +32,7 @@ if ! $dry_run; then
 fi
 package_args=(--version "$version")
 if $universal; then package_args+=(--universal); fi
-release_args=(release create "v$version" "dist/Firefly-$version.zip" "dist/Firefly-$version.dmg" dist/checksums.txt --repo "$repo" --title "v$version" --generate-notes --verify-tag)
+release_args=(release create "v$version" "dist/Firefly-$version.zip" "dist/Firefly-$version.dmg" dist/checksums.txt --repo "$repo" --title "v$version" --verify-tag)
 if $prerelease; then release_args+=(--prerelease); fi
 print_command() { printf '%q ' "$@"; printf '\n'; }
 swift test
@@ -45,19 +45,23 @@ fi
 remote="https://github.com/$repo.git"
 if [[ "$(git remote get-url --push origin 2>/dev/null || true)" == git@* ]]; then remote="git@github.com:$repo.git"; fi
 annotation="Firefly v$version (published by scripts/release.sh)"
+notes_file=$(mktemp)
+trap 'rm -f "$notes_file"' EXIT
 if $dry_run; then
+    bash scripts/generate-changelog.sh "$version" HEAD --repo "$repo" > "$notes_file"
     echo "Dry run: tests and packaging completed; publishing steps:"
     printf 'printf "%%s\\n" %q > VERSION\n' "$version"
     print_command git add VERSION
     print_command git commit --allow-empty -m "Release v$version"
     print_command git tag -a "v$version" -m "$annotation"
     print_command git push --atomic "$remote" "$branch" "v$version"
-    print_command gh "${release_args[@]}"
+    print_command gh "${release_args[@]}" --notes-file generated-changelog.md
 else
     printf '%s\n' "$version" > VERSION
     git add VERSION
     git commit --allow-empty -m "Release v$version"
     git tag -a "v$version" -m "$annotation"
+    bash scripts/generate-changelog.sh "$version" "v$version" --repo "$repo" > "$notes_file"
     git push --atomic "$remote" "$branch" "v$version"
-    gh "${release_args[@]}"
+    gh "${release_args[@]}" --notes-file "$notes_file"
 fi

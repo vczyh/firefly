@@ -63,10 +63,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          args=(--title "v$VERSION" --generate-notes --target "$(git rev-parse HEAD)")
+          notes_file=$(mktemp)
+          trap 'rm -f "$notes_file"' EXIT
+          bash scripts/generate-changelog.sh "$VERSION" HEAD > "$notes_file"
+          args=(--title "v$VERSION" --notes-file "$notes_file" --target "$(git rev-parse HEAD)")
           if [[ "$PRERELEASE" == true ]]; then args+=(--prerelease); fi
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" "dist/Firefly-$VERSION.zip" "dist/Firefly-$VERSION.dmg" dist/checksums.txt --clobber
+            gh release edit "v$VERSION" --notes-file "$notes_file"
           else
             gh release create "v$VERSION" "dist/Firefly-$VERSION.zip" "dist/Firefly-$VERSION.dmg" dist/checksums.txt "${args[@]}"
           fi
