@@ -27,7 +27,11 @@ bash scripts/validate-version.sh "$version"
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 export MACOSX_DEPLOYMENT_TARGET=13.0
-args=(-c release --product Firefly)
+# SwiftPM can otherwise stamp the deployment target as the linked SDK, which
+# makes AppKit select its older appearance even on systems with Liquid Glass.
+sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+args=(-c release --product Firefly
+      -Xlinker -platform_version -Xlinker macos -Xlinker "$MACOSX_DEPLOYMENT_TARGET" -Xlinker "$sdk_version")
 if $universal; then args+=(--arch arm64 --arch x86_64); fi
 swift build "${args[@]}"
 bin=$(swift build "${args[@]}" --show-bin-path)

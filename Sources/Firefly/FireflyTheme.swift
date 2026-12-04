@@ -2,16 +2,22 @@ import AppKit
 import SwiftUI
 
 enum FireflyTheme {
-    static let amber = Color(red: 1, green: 184 / 255, blue: 48 / 255)
-    static let honey = Color(red: 1, green: 209 / 255, blue: 102 / 255)
+    static let amber = Color(red: 1, green: 196 / 255, blue: 61 / 255)
     static let gold = Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255)
-    static let ink = Color(red: 0.15, green: 0.10, blue: 0.045)
-    static let midnight = Color(red: 0.075, green: 0.11, blue: 0.17)
-    static let moon = Color(red: 0.72, green: 0.81, blue: 0.92)
-    static let amberText = adaptive(light: 0x845006, dark: 0xFFD166)
-    static let moonText = adaptive(light: 0x4F6378, dark: 0xBECEE1)
-    static let card = Color.primary.opacity(0.045)
-    static let edge = Color.primary.opacity(0.14)
+    static let amberDeep = Color(red: 224 / 255, green: 132 / 255, blue: 0)
+    static let amberText = adaptive(light: 0x944C00, dark: 0xFFD559)
+    static let ink = Color(red: 0.15, green: 0.10, blue: 0.04)
+
+    static let controlFill = Color.primary.opacity(0.08)
+    static let controlHover = Color.primary.opacity(0.13)
+    static let controlPressed = Color.primary.opacity(0.18)
+    static let glassScrim = Color(nsColor: .windowBackgroundColor).opacity(0.22)
+    static let glassTextControl = Color.primary.opacity(0.84)
+    static let glassTextMuted = Color.primary.opacity(0.68)
+    static let segmentTrack = Color.primary.opacity(0.09)
+    static let segmentThumb = adaptiveAlpha(light: (1, 1, 1, 0.94), dark: (1, 1, 1, 0.18))
+    static let groupFill = adaptiveAlpha(light: (1, 1, 1, 0.72), dark: (1, 1, 1, 0.055))
+    static let groupStroke = Color.primary.opacity(0.085)
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -20,25 +26,37 @@ enum FireflyTheme {
                            blue: CGFloat(rgb & 255) / 255, alpha: 1)
         })
     }
+
+    private static func adaptiveAlpha(
+        light: (CGFloat, CGFloat, CGFloat, CGFloat),
+        dark: (CGFloat, CGFloat, CGFloat, CGFloat)
+    ) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let c = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: c.3)
+        })
+    }
 }
 
 struct FireflyCard<Content: View>: View {
     @Environment(\.displayScale) private var scale
     var radius: CGFloat = 12
-    var fill = FireflyTheme.card
-    var border = FireflyTheme.edge
+    var fill = FireflyTheme.groupFill
+    var border = FireflyTheme.groupStroke
     @ViewBuilder var content: Content
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background(fill, in: shape)
-            .overlay { shape.strokeBorder(border, lineWidth: 1 / scale).allowsHitTesting(false) }
+            .overlay {
+                shape.strokeBorder(border, lineWidth: max(0.5, 1 / scale))
+                    .allowsHitTesting(false)
+            }
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
 }
 
-struct FireflyButtonStyle: ButtonStyle {
+struct FireflyInteractiveStyle: ButtonStyle {
     var radius: CGFloat = 8
     var prominent = false
 
@@ -60,30 +78,22 @@ struct FireflyButtonStyle: ButtonStyle {
                 .foregroundStyle(prominent ? FireflyTheme.ink : Color.primary)
                 .background {
                     if prominent {
-                        shape.fill(LinearGradient(colors: [FireflyTheme.honey, FireflyTheme.amber],
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
+                        shape.fill(LinearGradient(colors: [FireflyTheme.amber, FireflyTheme.gold],
+                                                  startPoint: .top, endPoint: .bottom))
                     }
                 }
                 .overlay {
-                    shape.fill(Color.primary.opacity(configuration.isPressed ? 0.12 : (hovered ? 0.065 : 0)))
-                        .allowsHitTesting(false)
+                    let overlayColor: Color = prominent
+                        ? Color.black.opacity(configuration.isPressed ? 0.14 : (hovered ? 0.06 : 0))
+                        : Color.primary.opacity(configuration.isPressed ? 0.13 : (hovered ? 0.065 : 0))
+                    shape.fill(overlayColor).allowsHitTesting(false)
                 }
                 .contentShape(shape)
-                .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : (hovered ? 1.012 : 1)))
-                .opacity(enabled ? 1 : 0.48)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+                .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.98 : 1))
+                .opacity(enabled ? 1 : 0.45)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
                 .onHover { hovered = $0 }
         }
-    }
-}
-
-private struct FireflyActionLabel: View {
-    let title: String
-    var fullWidth = false
-
-    var body: some View {
-        Text(title).font(.system(size: 12, weight: .medium)).fixedSize()
-            .padding(.horizontal, 12).frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 30)
     }
 }
 
@@ -94,22 +104,50 @@ struct FireflyPrimaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            FireflyActionLabel(title: title, fullWidth: fullWidth)
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+                .padding(.horizontal, 14)
+                .frame(height: 28)
         }
-        .buttonStyle(FireflyButtonStyle(prominent: true))
+        .buttonStyle(FireflyInteractiveStyle(radius: 14, prominent: true))
     }
 }
 
-struct FireflySecondaryButton: View {
-    let title: String
-    let action: () -> Void
+struct FireflySegmentedControl<Item: Hashable>: View {
+    let items: [Item]
+    let title: (Item) -> String
+    @Binding var selection: Item
+    @Namespace private var indicator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button(action: action) {
-            FireflyCard(radius: 8, fill: Color.primary.opacity(0.06)) {
-                FireflyActionLabel(title: title)
+        HStack(spacing: 2) {
+            ForEach(items, id: \.self) { item in
+                let selected = selection == item
+                Button { selection = item } label: {
+                    Text(title(item))
+                        .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.primary : FireflyTheme.glassTextControl)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(FireflyTheme.segmentThumb)
+                                    .shadow(color: .black.opacity(0.10), radius: 2, y: 0.5)
+                                    .matchedGeometryEffect(id: "thumb", in: indicator)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }.buttonStyle(FireflyButtonStyle())
+        }
+        .padding(2.5)
+        .background(FireflyTheme.segmentTrack, in: Capsule())
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: selection)
     }
 }
 
@@ -118,38 +156,34 @@ struct FireflyErrorBanner: View {
     var dismiss: (() -> Void)?
 
     var body: some View {
-        FireflyCard(radius: 9, fill: .red.opacity(0.09), border: .red.opacity(0.24)) {
+        FireflyCard(radius: 9, fill: .red.opacity(0.10), border: .red.opacity(0.24)) {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
                 Text(message).font(.caption).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 if let dismiss {
-                    Button(action: dismiss) { Image(systemName: "xmark").frame(width: 22, height: 22) }
-                        .buttonStyle(FireflyButtonStyle()).accessibilityLabel("Dismiss error")
+                    Button(action: dismiss) { Image(systemName: "xmark").font(.caption2.weight(.semibold)).frame(width: 20, height: 20) }
+                        .buttonStyle(FireflyInteractiveStyle(radius: 10)).accessibilityLabel("Dismiss error")
                 }
-            }.padding(9)
+            }.padding(8)
         }
     }
 }
 
-private extension FireflyGlyph {
-    static func fill(in context: CGContext, wingColor: CGColor, sparkColor: CGColor, glow: Bool) {
-        context.setFillColor(wingColor)
-        context.addPath(wing)
-        context.fillPath()
-        context.saveGState()
-        if glow {
-            context.setShadow(offset: .zero, blur: 0.8, color: sparkColor.copy(alpha: 0.38))
-        }
-        context.setFillColor(sparkColor)
-        context.addPath(spark)
-        context.fillPath()
-        context.restoreGState()
-    }
+struct FireflyGlyphView: View {
+    var color: Color
+    var size: CGFloat
 
-    static let brightWing = CGColor(srgbRed: 1, green: 224 / 255, blue: 102 / 255, alpha: 1)
-    static let brightSpark = CGColor(srgbRed: 1, green: 176 / 255, blue: 32 / 255, alpha: 1)
-    static let silverWing = CGColor(srgbRed: 0.91, green: 0.94, blue: 0.98, alpha: 1)
-    static let silverSpark = CGColor(srgbRed: 0.78, green: 0.84, blue: 0.91, alpha: 1)
+    var body: some View {
+        Canvas { graphics, bounds in
+            let scale = CGAffineTransform(scaleX: bounds.width / FireflyGlyph.size,
+                                          y: bounds.height / FireflyGlyph.size)
+            graphics.fill(Path(FireflyGlyph.wing).applying(scale), with: .foreground)
+            graphics.fill(Path(FireflyGlyph.spark).applying(scale), with: .foreground)
+        }
+        .foregroundStyle(color)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
 }
 
 @MainActor
@@ -180,69 +214,36 @@ enum FireflyMenuIcon {
     }
 }
 
-struct FireflyEmblemView: View {
+/// Native Control Center style circular emblem: soft neutral when resting, warm luminous amber when active.
+struct FireflyControlBadge: View {
     var awake: Bool
     var animate = false
-    var size: CGFloat = 44
+    var size: CGFloat = 36
     @State private var pulsing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let light = awake ? FireflyTheme.amber : FireflyTheme.moon
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color(red: 0.23, green: 0.27, blue: 0.33), FireflyTheme.midnight],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-            let glow = Circle().fill(RadialGradient(colors: [light, .clear], center: UnitPoint(x: 0.39, y: 0.65),
-                                                    startRadius: 0, endRadius: size * 0.55))
-            if awake && animate && !reduceMotion {
-                glow.opacity(pulsing ? 0.37 : 0.22)
-                    .animation(pulsing ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : nil, value: pulsing)
-                    .onAppear { pulsing = true }
-                    .onDisappear { pulsing = false }
-            } else {
-                glow.opacity(0.22)
-            }
-            Canvas { graphics, bounds in
-                graphics.withCGContext { context in
-                    context.scaleBy(x: bounds.width / FireflyGlyph.size, y: bounds.height / FireflyGlyph.size)
-                    FireflyGlyph.fill(in: context,
-                                      wingColor: awake ? FireflyGlyph.brightWing : FireflyGlyph.silverWing,
-                                      sparkColor: awake ? FireflyGlyph.brightSpark : FireflyGlyph.silverSpark,
-                                      glow: awake)
+            if awake {
+                if animate && !reduceMotion {
+                    Circle()
+                        .fill(FireflyTheme.amber.opacity(pulsing ? 0.36 : 0.12))
+                        .blur(radius: size * 0.22)
+                        .scaleEffect(pulsing ? 1.14 : 1.0)
+                        .animation(pulsing ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : nil, value: pulsing)
+                        .onAppear { pulsing = true }
+                        .onDisappear { pulsing = false }
                 }
-            }.frame(width: size * 0.70, height: size * 0.70)
-            Circle().strokeBorder(light.opacity(0.36), lineWidth: 0.7)
+                Circle()
+                    .fill(LinearGradient(colors: [FireflyTheme.amber, FireflyTheme.amberDeep],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            } else {
+                Circle().fill(FireflyTheme.controlFill)
+            }
+            FireflyGlyphView(color: awake ? .white : .primary, size: size * 0.56)
+                .opacity(awake ? 1 : 0.72)
         }
         .frame(width: size, height: size)
-        .shadow(color: light.opacity(awake ? 0.24 : 0.08), radius: size * 0.16)
         .accessibilityHidden(true)
-    }
-}
-
-// Layered silhouettes stay low on the horizon so the status text retains its contrast.
-struct FireflyHorizon: View {
-    let awake: Bool
-
-    var body: some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            let color = awake ? FireflyTheme.amberText : FireflyTheme.moonText
-            for ridge in 0..<2 {
-                let offset = CGFloat(ridge) * h * 0.12
-                var path = Path()
-                path.move(to: CGPoint(x: 0, y: h))
-                path.addQuadCurve(to: CGPoint(x: w * 0.62, y: h * 0.80 + offset),
-                                  control: CGPoint(x: w * 0.3, y: h * 0.61 + offset))
-                path.addQuadCurve(to: CGPoint(x: w, y: h * 0.49 + offset),
-                                  control: CGPoint(x: w * 0.78, y: h * 0.85 + offset))
-                path.addLine(to: CGPoint(x: w, y: h))
-                path.closeSubpath()
-                context.fill(path, with: .color(color.opacity(0.055)))
-            }
-            for (x, y, r) in [(0.71, 0.23, 0.85), (0.78, 0.37, 1.2), (0.94, 0.15, 0.8), (0.66, 0.68, 0.8)] {
-                context.fill(Path(ellipseIn: CGRect(x: w*x, y: h*y, width: 2*r, height: 2*r)),
-                             with: .color(color.opacity(0.34)))
-            }
-        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }

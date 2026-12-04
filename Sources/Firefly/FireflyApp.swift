@@ -24,7 +24,8 @@ struct FireflyMenuScenes: Scene {
     var body: some Scene {
         MenuBarExtra(isInserted: .constant(style.menuBarStyle == .card)) {
             PopoverView(session: model.session, preferences: model.preferences, updates: model.updates,
-                        monitor: model.monitor, windows: model.windows, menuList: model.menuList)
+                        windows: model.windows, menuList: model.menuList,
+                        onVisibilityChange: { model.setPopoverOpen($0) })
         } label: {
             FireflyMenuLabel(model: model)
         }
@@ -65,22 +66,40 @@ final class FireflyAppModel: ObservableObject {
 
     let menuStyle: MenuStyleStore
     let menuList: MenuListViewModel
+    private var isPopoverOpen = false
+    private var latestMenuBarCountdown: String?
+    private var countdownSubscription: AnyCancellable?
 
-    init(preferences: PreferencesStore = PreferencesStore()) {
+    init(preferences: PreferencesStore = PreferencesStore(),
+         session: SessionManager? = nil) {
         menuStyle = MenuStyleStore(preferences: preferences)
         self.preferences = preferences
-        session = SessionManager(preferences: preferences)
+        self.session = session ?? SessionManager(preferences: preferences)
         updates = UpdateCoordinator(preferences: preferences)
-        triggers = TriggerCoordinator(preferences: preferences, session: session, monitor: monitor)
-        windows = WindowCoordinator(preferences: preferences, updates: updates, session: session, notifications: notifications)
+        triggers = TriggerCoordinator(preferences: preferences, session: self.session, monitor: monitor)
+        windows = WindowCoordinator(preferences: preferences, updates: updates, session: self.session, notifications: notifications)
 
-        menuList = MenuListViewModel(session: session, updates: updates)
-        session.$mode.map { $0 != nil }.removeDuplicates().assign(to: &$isAwake)
-        session.$remainingTime.combineLatest(preferences.$showCountdownInMenuBar)
+        menuList = MenuListViewModel(session: self.session, updates: updates)
+        self.session.$mode.map { $0 != nil }.removeDuplicates().assign(to: &$isAwake)
+        countdownSubscription = self.session.$remainingTime.combineLatest(preferences.$showCountdownInMenuBar)
             .map { remaining, show in show ? remaining.map(SessionManager.formatRemainingTime) : nil }
             .removeDuplicates()
-            .assign(to: &$menuBarCountdown)
+            .sink { [weak self] next in
+                guard let self else { return }
+                latestMenuBarCountdown = next
+                if !isPopoverOpen || menuBarCountdown?.count == next?.count {
+                    if menuBarCountdown != next { menuBarCountdown = next }
+                }
+            }
         menuList.$updateTag.assign(to: &$updateTag)
+    }
+
+    func setPopoverOpen(_ open: Bool) {
+        guard isPopoverOpen != open else { return }
+        isPopoverOpen = open
+        if !open, menuBarCountdown != latestMenuBarCountdown {
+            menuBarCountdown = latestMenuBarCountdown
+        }
     }
 }
 

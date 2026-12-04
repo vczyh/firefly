@@ -1,7 +1,8 @@
+import AppKit
 import SwiftUI
 import FireflyCore
 
-private enum SettingsSection: String, CaseIterable {
+enum SettingsSection: String, CaseIterable {
     case general = "General", power = "Power & Triggers", updates = "Updates"
 
     var icon: String {
@@ -24,9 +25,14 @@ private enum SettingsSection: String, CaseIterable {
         switch self {
         case .general: "Choose how Firefly starts and shows your sessions."
         case .power: "Control what happens when your power source changes."
-        case .updates: "Manage releases and how often Firefly checks for them."
+        case .updates: "Manage releases and install Firefly updates."
         }
     }
+}
+
+@MainActor
+final class SettingsNavigation: ObservableObject {
+    @Published var section = SettingsSection.general
 }
 
 private struct SettingRow<Control: View>: View {
@@ -36,36 +42,38 @@ private struct SettingRow<Control: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 12, weight: .medium))
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(title).font(.system(size: 12.5, weight: .medium))
                 if let note {
                     Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
             control
-        }.padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 42)
+        }.padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
     }
 }
 
 struct SettingsView: View {
     @ObservedObject var preferences: PreferencesStore
     @ObservedObject var updates: UpdateCoordinator
-    let windows: WindowCoordinator
     @ObservedObject var notifications: NotificationService
+    @ObservedObject var navigation: SettingsNavigation
     @StateObject private var login = LaunchAtLoginController()
-    @State private var section = SettingsSection.general
+    private let installability = UpdateInstaller.evaluateInstallability(bundleURL: Bundle.main.bundleURL)
+
+    private var section: SettingsSection { navigation.section }
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider()
+            Divider().ignoresSafeArea(.all, edges: .top)
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(section.rawValue).font(.system(size: 22, weight: .bold))
+                    Text(section.rawValue).font(.system(size: 21, weight: .bold))
                     Text(section.subtitle).font(.callout).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 18).padding(.top, 16)
+                .padding(.horizontal, 20).padding(.top, 26)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         switch section {
@@ -75,13 +83,14 @@ struct SettingsView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, 16)
+                    .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 18)
                 }.id(section)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .ignoresSafeArea(.all, edges: .top)
         }
-        .frame(width: 580, height: 394)
+        .frame(width: 602, height: 436)
+        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: .all)
         .tint(FireflyTheme.gold)
         .onAppear { Task { await notifications.refreshAuthorizationStatus() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -91,35 +100,39 @@ struct SettingsView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 9) {
-                FireflyEmblemView(awake: true, size: 32)
+                FireflyControlBadge(awake: true, size: 32)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Firefly").font(.system(size: 16, weight: .bold))
+                    Text("Firefly").font(.system(size: 15, weight: .bold))
                     Text("v\(AppMetadata.currentVersion)").font(.caption2).foregroundStyle(.secondary)
                 }
-            }.padding(.leading, 6).padding(.bottom, 17)
+            }.padding(.leading, 6).padding(.bottom, 16)
             ForEach(SettingsSection.allCases, id: \.self) { item in
-                Button { section = item } label: {
+                Button { navigation.section = item } label: {
                     HStack(spacing: 9) {
-                        Image(systemName: item.icon).font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white).shadow(color: .black.opacity(0.20), radius: 0.5, y: 0.5)
-                            .frame(width: 23, height: 23)
-                            .background(item.color.gradient, in: RoundedRectangle(cornerRadius: 6))
-                        Text(item.rawValue).font(.system(size: 12, weight: section == item ? .semibold : .regular))
+                        Image(systemName: item.icon).font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white).shadow(color: .black.opacity(0.18), radius: 0.5, y: 0.5)
+                            .frame(width: 22, height: 22)
+                            .background(item.color.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        Text(item.rawValue)
+                            .font(.system(size: 12.5, weight: section == item ? .semibold : .regular))
+                            .lineLimit(1)
                         Spacer(minLength: 0)
                         if item == .updates, updates.availableRelease != nil {
                             Circle().fill(FireflyTheme.gold).frame(width: 6, height: 6).accessibilityLabel("Update available")
                         }
                     }
-                    .padding(.horizontal, 7).frame(height: 34)
-                    .background(section == item ? Color.primary.opacity(0.09) : .clear,
-                                in: RoundedRectangle(cornerRadius: 8))
-                }.buttonStyle(FireflyButtonStyle()).accessibilityAddTraits(section == item ? .isSelected : [])
+                    .padding(.horizontal, 8).frame(height: 33)
+                    .background(section == item ? Color.primary.opacity(0.085) : .clear,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }.buttonStyle(FireflyInteractiveStyle(radius: 8)).accessibilityAddTraits(section == item ? .isSelected : [])
             }
             Spacer()
-        }.padding(.horizontal, 10).padding(.top, 18).frame(width: 176)
-            .background(.regularMaterial)
+        }
+        .padding(.horizontal, 10).padding(.top, 44).frame(width: 194).frame(maxHeight: .infinity)
+        .background(.regularMaterial, ignoresSafeAreaEdges: .all)
+        .ignoresSafeArea(.all, edges: .top)
     }
 
     private var rule: some View { Divider().padding(.leading, 12) }
@@ -153,7 +166,7 @@ struct SettingsView: View {
                             ForEach(Set([0, 15, 30, 60, 120, 240, preferences.defaultSessionMinutes]).sorted(), id: \.self) { value in
                                 Text(value == 0 ? "Indefinite" : durationText(value)).tag(value)
                             }
-                        }.labelsHidden().tint(FireflyTheme.amberText).fixedSize()
+                        }.labelsHidden().fixedSize()
                     }
                 }
             }
@@ -172,7 +185,7 @@ struct SettingsView: View {
                     SettingRow(title: "Session Notifications", note: notificationsNote) {
                         if showNotificationSettings {
                             Button("Open Settings") { notifications.openSystemSettings() }
-                                .controlSize(.small).fixedSize()
+                                .buttonStyle(.bordered).controlSize(.small).fixedSize()
                         }
                         Toggle("Session Notifications", isOn: $preferences.notificationsEnabled)
                             .labelsHidden().toggleStyle(.switch).controlSize(.small)
@@ -211,7 +224,8 @@ struct SettingsView: View {
                             .frame(maxWidth: 140)
                             .accessibilityLabel("Low battery threshold").accessibilityValue("\(preferences.lowBatteryThreshold) percent")
                         Text("\(preferences.lowBatteryThreshold)%").font(.caption.weight(.semibold)).monospacedDigit()
-                            .frame(width: 36, height: 21).background(FireflyTheme.amber.opacity(0.15), in: Capsule())
+                            .frame(width: 36, height: 21).background(FireflyTheme.amber.opacity(0.16), in: Capsule())
+                            .foregroundStyle(FireflyTheme.amberText)
                     }.disabled(!preferences.stopOnLowBattery).opacity(preferences.stopOnLowBattery ? 1 : 0.52)
                 }
             }
@@ -219,23 +233,8 @@ struct SettingsView: View {
     }
 
     private var updateSettings: some View {
-        Group {
-            FireflyCard(fill: FireflyTheme.amber.opacity(0.07), border: FireflyTheme.gold.opacity(0.28)) {
-                HStack(spacing: 10) {
-                    FireflyEmblemView(awake: true, size: 36)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Firefly \(AppMetadata.currentVersion)").font(.headline)
-                        Text("Build \(AppMetadata.buildNumber)").font(.caption2).foregroundStyle(.secondary)
-                        Text(updateBadge).font(.caption2.weight(.semibold)).foregroundStyle(badgeColor)
-                            .padding(.horizontal, 7).padding(.vertical, 2).background(badgeColor.opacity(0.10), in: Capsule())
-                    }
-                    Spacer(minLength: 0)
-                    FireflyPrimaryButton(title: "Check Now") {
-                        windows.showUpdates()
-                        Task { await updates.checkForUpdates(userInitiated: true) }
-                    }.disabled(updates.isBusy)
-                }.padding(11)
-            }
+        VStack(spacing: 12) {
+            updateOverviewCard
             FireflyCard {
                 VStack(spacing: 0) {
                     toggle("Automatically Check for Updates", $preferences.autoCheckForUpdates)
@@ -245,10 +244,15 @@ struct SettingsView: View {
                             ForEach(Set([6, 24, 168, preferences.updateCheckIntervalHours]).sorted(), id: \.self) { hours in
                                 Text(hours == 24 ? "Daily" : (hours == 168 ? "Weekly" : "Every \(hours) hours")).tag(hours)
                             }
-                        }.labelsHidden().tint(FireflyTheme.amberText).fixedSize().disabled(!preferences.autoCheckForUpdates)
+                        }.labelsHidden().fixedSize().disabled(!preferences.autoCheckForUpdates)
                     }
                     rule
                     toggle("Include Pre-releases", $preferences.includePrereleases)
+                    rule
+                    SettingRow(title: "Repository") {
+                        Text(AppMetadata.githubRepository)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     rule
                     SettingRow(title: "Last Checked") {
                         if let date = preferences.lastUpdateCheckDate {
@@ -258,12 +262,151 @@ struct SettingsView: View {
                     if let skipped = preferences.skippedVersion {
                         rule
                         SettingRow(title: "Skipped Version", note: skipped) {
-                            FireflySecondaryButton(title: "Clear") { preferences.skippedVersion = nil }.accessibilityLabel("Clear skipped version")
+                            Button("Clear") { preferences.skippedVersion = nil }
+                                .buttonStyle(.bordered).controlSize(.small)
+                                .accessibilityLabel("Clear skipped version")
                         }
                     }
                 }
             }
         }
+    }
+
+    private var updateOverviewCard: some View {
+        FireflyCard {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(spacing: 12) {
+                    FireflyControlBadge(awake: true, size: 38)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let release = updates.availableRelease {
+                            Text("Firefly \(release.tag_name) Available").font(.headline)
+                            HStack(spacing: 5) {
+                                versionPill(AppMetadata.currentVersion, highlight: false)
+                                Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                                versionPill(release.tag_name, highlight: true)
+                                if let date = release.publishedAt {
+                                    Text("· \(date.formatted(date: .abbreviated, time: .omitted))")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        } else {
+                            Text("Firefly \(AppMetadata.currentVersion)").font(.headline)
+                            HStack(spacing: 6) {
+                                Text("Build \(AppMetadata.buildNumber)").font(.caption2).foregroundStyle(.secondary)
+                                HStack(spacing: 4) {
+                                    if case .checking = updates.state {
+                                        ProgressView().controlSize(.mini)
+                                    }
+                                    Text(updateBadge)
+                                }
+                                .font(.caption2.weight(.semibold)).foregroundStyle(badgeColor)
+                                .padding(.horizontal, 7).frame(height: 18)
+                                .background(badgeColor.opacity(0.12), in: Capsule())
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if updates.availableRelease == nil {
+                        FireflyPrimaryButton(title: "Check Now") {
+                            Task { await updates.checkForUpdates(userInitiated: true) }
+                        }.disabled(updates.isBusy)
+                    }
+                }
+
+                updateProgress
+
+                if let release = updates.availableRelease {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("What's New").font(.system(size: 12, weight: .semibold))
+                        ScrollView {
+                            Text(releaseNotes(release.body))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.primary)
+                                .lineSpacing(3.5)
+                                .textSelection(.enabled)
+                                .tint(FireflyTheme.amberText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 120)
+                    }
+
+                    Label(installability.explanation, systemImage: "info.circle")
+                        .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 8) {
+                        Button("Skip Version") { updates.skipVersion(release.tag_name) }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .disabled(updates.isBusy)
+                        Link(destination: release.html_url) {
+                            Label("GitHub", systemImage: "arrow.up.right.square")
+                                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).frame(height: 24)
+                        }
+                        .buttonStyle(FireflyInteractiveStyle(radius: 6))
+                        .help("View release on GitHub")
+                        Spacer(minLength: 0)
+                        if case .readyToInstall(let app, _) = updates.state {
+                            let reveal = { NSWorkspace.shared.activateFileViewerSelecting([app]) }
+                            if case .supported(let target) = installability {
+                                Button("Reveal", action: reveal).buttonStyle(.bordered).controlSize(.small)
+                                FireflyPrimaryButton(title: "Install & Relaunch") {
+                                    updates.installAndRelaunch(stagedAppURL: app, targetAppURL: target)
+                                }
+                            } else {
+                                FireflyPrimaryButton(title: "Reveal in Finder", action: reveal)
+                            }
+                        } else {
+                            let title = if case .supported = installability { "Download & Install" } else { "Download Update" }
+                            FireflyPrimaryButton(title: title) {
+                                Task { await updates.downloadAndStage(release: release) }
+                            }.disabled(updates.isBusy)
+                        }
+                    }
+                }
+            }.padding(12)
+        }
+    }
+
+    @ViewBuilder private var updateProgress: some View {
+        switch updates.state {
+        case .downloading(_, let value):
+            VStack(spacing: 5) {
+                HStack {
+                    Text("Downloading update…")
+                    Spacer()
+                    Text(value, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                }.font(.caption.weight(.medium))
+                ProgressView(value: value).tint(FireflyTheme.gold)
+                    .animation(.linear(duration: 0.15), value: value)
+            }
+        case .verifying, .installing:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(updates.statusMessage).font(.caption).foregroundStyle(.secondary)
+            }
+        case .readyToInstall:
+            Label("Ready to install", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+        case .failed(let message):
+            FireflyErrorBanner(message: message)
+        default: EmptyView()
+        }
+    }
+
+    private func versionPill(_ text: String, highlight: Bool) -> some View {
+        Text(text).font(.caption2.weight(.semibold)).monospacedDigit()
+            .foregroundStyle(highlight ? FireflyTheme.amberText : Color.secondary)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(highlight ? FireflyTheme.amber.opacity(0.16) : FireflyTheme.controlFill, in: Capsule())
+    }
+
+    private func releaseNotes(_ body: String?) -> AttributedString {
+        guard let body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return AttributedString("No release notes provided.")
+        }
+        return (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(body)
     }
 
     private var badgeColor: Color {

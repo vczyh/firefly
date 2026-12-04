@@ -5,6 +5,8 @@ import SwiftUI
 enum SessionTab: String, CaseIterable {
     case quick = "Quick", custom = "Custom", until = "Until", app = "App"
 
+    static let panelHeight: CGFloat = 112
+
     var icon: String {
         switch self {
         case .quick: "bolt"
@@ -98,8 +100,8 @@ private struct BoundedDigitField: NSViewRepresentable {
         field.drawsBackground = false
         field.focusRingType = .none
         field.alignment = .center
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 18, weight: .bold)
-        field.font = font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 18) } ?? font
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold)
+        field.font = font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? font
         field.maximumNumberOfLines = 1
         field.usesSingleLineMode = true
         field.delegate = context.coordinator
@@ -156,8 +158,8 @@ struct CustomSessionPanel: View {
     let start: (SessionMode) -> Void
 
     var body: some View {
-        VStack(spacing: 9) {
-            HStack(spacing: 8) {
+        VStack(spacing: 7) {
+            HStack(spacing: 7) {
                 stepper("Hours", value: Binding(get: { minutes / 60 }, set: { hours in
                     minutes = min(1440, hours * 60 + minutes % 60)
                 }), maximum: 24)
@@ -165,9 +167,9 @@ struct CustomSessionPanel: View {
                     minutes = minutes / 60 * 60 + remainder
                 }), maximum: minutes < 1440 ? 59 : 0)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach([45, 90, 180, 360], id: \.self) { value in
-                    timeChip(value == 90 ? "90m" : durationText(value), selected: minutes == value) {
+                    TimeChip(title: value == 90 ? "90m" : durationText(value), selected: minutes == value) {
                         minutes = value
                     }
                 }
@@ -176,40 +178,72 @@ struct CustomSessionPanel: View {
             FireflyPrimaryButton(title: "Start for \(durationText(minutes))", fullWidth: true) {
                 start(.duration(Double(minutes * 60)))
             }.disabled(minutes == 0)
-        }
+        }.frame(height: SessionTab.panelHeight, alignment: .top)
     }
 
     private func stepper(_ title: String, value: Binding<Int>, maximum: Int) -> some View {
-        FireflyCard(radius: 10) {
-            HStack(spacing: 2) {
-                stepButton("minus", label: "Decrease \(title.lowercased())") { value.wrappedValue -= 1 }.disabled(value.wrappedValue == 0)
-                VStack(spacing: 1) {
-                    BoundedDigitField(value: value, maximum: maximum, zeroPadWidth: 0, label: title)
-                        .frame(height: 22)
-                    Text(title).font(.caption2).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity)
-                stepButton("plus", label: "Increase \(title.lowercased())") { value.wrappedValue += 1 }.disabled(value.wrappedValue >= maximum)
-            }.padding(6)
+        SessionStepper(title: title, value: value, maximum: maximum, zeroPadWidth: 0,
+                       canDecrease: value.wrappedValue > 0, canIncrease: value.wrappedValue < maximum) { increasing in
+            value.wrappedValue += increasing ? 1 : -1
         }
     }
 }
 
-@MainActor
-private func stepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        Image(systemName: symbol).font(.caption.weight(.semibold)).frame(width: 24, height: 24)
-            .background(FireflyTheme.card, in: Capsule())
-    }.buttonStyle(FireflyButtonStyle(radius: 12)).accessibilityLabel(label)
+private struct SessionStepper: View {
+    let title: String
+    @Binding var value: Int
+    let maximum: Int
+    let zeroPadWidth: Int
+    var accessibilityTitle: String? = nil
+    var canDecrease = true
+    var canIncrease = true
+    let step: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            stepButton(increasing: false).disabled(!canDecrease)
+            VStack(spacing: 0) {
+                BoundedDigitField(value: $value, maximum: maximum, zeroPadWidth: zeroPadWidth, label: accessibilityTitle ?? title)
+                    .frame(height: 21)
+                Text(title).font(.system(size: 9.5, weight: .medium)).foregroundStyle(FireflyTheme.glassTextMuted)
+            }.frame(maxWidth: .infinity)
+            stepButton(increasing: true).disabled(!canIncrease)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 42)
+        .background(FireflyTheme.controlFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func stepButton(increasing: Bool) -> some View {
+        Button { step(increasing) } label: {
+            Image(systemName: increasing ? "plus" : "minus")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(FireflyTheme.glassTextControl)
+                .frame(width: 22, height: 22)
+                .background(FireflyTheme.controlFill, in: Circle())
+        }
+        .buttonStyle(FireflyInteractiveStyle(radius: 11))
+        .accessibilityLabel("\(increasing ? "Increase" : "Decrease") \((accessibilityTitle ?? title).lowercased())")
+    }
 }
 
-@MainActor
-private func timeChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        Text(title).font(.caption.weight(.medium))
-            .frame(maxWidth: .infinity).frame(height: 22)
-            .background(selected ? FireflyTheme.amber.opacity(0.18) : FireflyTheme.card, in: Capsule())
-    }.buttonStyle(FireflyButtonStyle(radius: 11))
+private struct TimeChip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? FireflyTheme.amberText : FireflyTheme.glassTextControl)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
+                .background(selected ? FireflyTheme.amber.opacity(0.18) : FireflyTheme.controlFill, in: Capsule())
+        }
+        .buttonStyle(FireflyInteractiveStyle(radius: 11))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
 }
 
 struct UntilSessionPanel: View {
@@ -220,37 +254,30 @@ struct UntilSessionPanel: View {
     private var minute: Int { Calendar.current.component(.minute, from: time) }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 7) {
             HStack(spacing: 4) {
                 card(.hour, title: "Hour", maximum: 23) { increasing in
                     setTime(hour: (hour + (increasing ? 1 : 23)) % 24, minute: minute)
                 }
-                Text(":").font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(":").font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(FireflyTheme.glassTextMuted).accessibilityHidden(true)
                 card(.minute, title: "Min", maximum: 59) { increasing in
                     let next = increasing ? (minute / 5 + 1) * 5 : ((minute + 59) / 5) * 5
                     setTime(hour: hour, minute: next % 60)
                 }
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach([12, 18, 22, 0], id: \.self) { preset in
-                    timeChip(String(format: "%02d:00", preset), selected: hour == preset && minute == 0) {
+                    TimeChip(title: String(format: "%02d:00", preset), selected: hour == preset && minute == 0) {
                         setTime(hour: preset, minute: 0)
                     }
                 }
             }
-            TimelineView(.everyMinute) { timeline in
-                if let target = deadline(from: timeline.date) {
-                    let day = Calendar.current.isDate(target, inSameDayAs: timeline.date) ? "Today" : "Tomorrow"
-                    let remaining = Int(ceil(target.timeIntervalSince(timeline.date) / 60))
-                    Label("\(day) · \(durationText(remaining)) from now", systemImage: "clock")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-            }.frame(height: 14)
+            Spacer(minLength: 0)
             FireflyPrimaryButton(title: String(format: "Keep Awake Until %02d:%02d", hour, minute), fullWidth: true) {
                 if let target = deadline(from: Date()) { start(.until(target)) }
             }
-        }
+        }.frame(height: SessionTab.panelHeight, alignment: .top)
     }
 
     private func card(_ field: Calendar.Component, title: String, maximum: Int,
@@ -260,17 +287,8 @@ struct UntilSessionPanel: View {
             get: { Calendar.current.component(field, from: time) },
             set: { setTime(hour: field == .hour ? $0 : hour, minute: field == .minute ? $0 : minute) }
         )
-        return FireflyCard(radius: 10) {
-            HStack(spacing: 2) {
-                stepButton("minus", label: "Decrease \(label)") { step(false) }
-                VStack(spacing: 1) {
-                    BoundedDigitField(value: value, maximum: maximum, zeroPadWidth: 2, label: label.capitalized)
-                        .frame(height: 22)
-                    Text(title).font(.caption2).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity)
-                stepButton("plus", label: "Increase \(label)") { step(true) }
-            }.padding(.horizontal, 6).frame(height: 48)
-        }
+        return SessionStepper(title: title, value: value, maximum: maximum, zeroPadWidth: 2,
+                              accessibilityTitle: label.capitalized, step: step)
     }
 
     private func setTime(hour: Int, minute: Int) {
@@ -291,44 +309,55 @@ struct AppSessionPanel: View {
     let apps: [NSRunningApplication]
 
     var body: some View {
-        FireflyCard(radius: 10) {
-            Group {
-                if apps.isEmpty {
-                    VStack(spacing: 7) {
-                        Image(systemName: "macwindow").font(.title2)
-                        Text("No running apps").font(.callout.weight(.medium))
-                        Text("Open an app to link a session.").font(.caption)
-                    }.foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                } else {
-                    ScrollView { rows }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                }
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Group {
+            if apps.isEmpty {
+                VStack(spacing: 5) {
+                    Image(systemName: "macwindow").font(.title3)
+                    Text("No running apps").font(.system(size: 12, weight: .medium))
+                    Text("Open an app to link a session.").font(.system(size: 11))
+                }.foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            } else {
+                ScrollView { rows }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .frame(height: 132)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
+        .frame(height: SessionTab.panelHeight)
+        .background(FireflyTheme.controlFill, in: shape)
+        .clipShape(shape)
     }
 
     private var rows: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 1) {
             ForEach(apps, id: \.processIdentifier) { app in
+                let isSelected: Bool = {
+                    if case .whileAppRunning(_, _, let pid) = mode { return pid == app.processIdentifier }
+                    return false
+                }()
                 Button { select(app) } label: {
                     HStack(spacing: 8) {
                         if let icon = app.icon {
-                            Image(nsImage: icon).resizable().interpolation(.high).frame(width: 20, height: 20)
-                        } else { Image(systemName: "macwindow").frame(width: 20) }
-                        Text(app.localizedName ?? "Application").font(.callout).lineLimit(1)
+                            Image(nsImage: icon).resizable().interpolation(.high).frame(width: 18, height: 18)
+                        } else {
+                            Image(systemName: "macwindow").frame(width: 18)
+                        }
+                        Text(app.localizedName ?? "Application")
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                            .lineLimit(1)
                         Spacer()
-                        if case .whileAppRunning(_, _, let pid) = mode, pid == app.processIdentifier {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(FireflyTheme.amberText)
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(FireflyTheme.amberText)
                                 .accessibilityLabel("Session active")
                         }
-                    }.padding(.horizontal, 10).frame(height: 33)
-                }.buttonStyle(FireflyButtonStyle(radius: 6))
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 30)
+                }.buttonStyle(FireflyInteractiveStyle(radius: 7))
             }
-        }
+        }.padding(3)
     }
-
 }
 
 enum SessionPickerTab: String, CaseIterable {
@@ -343,18 +372,16 @@ struct SessionPickerView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Picker("Session Type", selection: $tab) {
-                ForEach(SessionPickerTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.labelsHidden().pickerStyle(.segmented)
+            FireflySegmentedControl(items: SessionPickerTab.allCases, title: \.rawValue, selection: $tab)
 
             Group {
                 switch tab {
                 case .custom: CustomSessionPanel(minutes: $minutes, start: start)
                 case .until: UntilSessionPanel(time: $time, start: start)
                 }
-            }.frame(height: 132)
+            }.frame(height: SessionTab.panelHeight)
         }
-        .padding(14).frame(width: 336)
-        .tint(FireflyTheme.amberText)
+        .padding(14).frame(width: 304)
+        .tint(FireflyTheme.gold)
     }
 }

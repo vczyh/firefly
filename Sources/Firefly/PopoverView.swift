@@ -6,44 +6,29 @@ struct PopoverView: View {
     @ObservedObject var session: SessionManager
     @ObservedObject var preferences: PreferencesStore
     @ObservedObject var updates: UpdateCoordinator
-    @ObservedObject var monitor: IOKitPowerSourceMonitor
     let windows: WindowCoordinator
     @ObservedObject var menuList: MenuListViewModel
-    private let tabPanelHeight: CGFloat = 132
+    var onVisibilityChange: (Bool) -> Void = { _ in }
     @State private var tab = SessionTab.quick
     @State private var errorMessage: String?
     @State private var minutes = 45
     @State private var until = Date.now.addingTimeInterval(3600)
-    @Namespace private var selection
     @State private var popoverHost = WindowAccessor.Reference()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var awake: Bool { session.mode != nil }
-    private var light: Color { awake ? FireflyTheme.amber : FireflyTheme.moon }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 11) {
+            header
             if let release = updates.availableRelease {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.circle.fill")
-                    Text("Firefly \(release.tag_name) available").lineLimit(1)
-                    Spacer(minLength: 2)
-                    Button {
-                        closeMenuBarWindow()
-                        DispatchQueue.main.async { windows.showUpdates() }
-                    } label: {
-                        Text("Update").fontWeight(.semibold).padding(.horizontal, 9).frame(height: 22)
-                            .background(FireflyTheme.amber.opacity(0.20), in: Capsule())
-                    }.buttonStyle(FireflyButtonStyle(radius: 20))
-                }
-                .font(.caption).foregroundStyle(FireflyTheme.amberText)
-                .padding(.leading, 10).padding(.trailing, 3).padding(.vertical, 3)
-                .background(FireflyTheme.amber.opacity(0.09), in: Capsule())
+                updateNotice(release.tag_name)
             }
-            hero
-            VStack(spacing: 9) {
-                switcher
+            Divider()
+            VStack(spacing: 10) {
+                FireflySegmentedControl(items: SessionTab.allCases, title: \.rawValue, selection: $tab)
+
                 Group {
                     switch tab {
                     case .quick: quick
@@ -52,230 +37,250 @@ struct PopoverView: View {
                     case .app: AppSessionPanel(mode: session.mode, select: startApp, apps: menuList.runningApps)
                     }
                 }
-                .frame(height: tabPanelHeight, alignment: .top)
+                .frame(height: SessionTab.panelHeight, alignment: .top)
             }
-            statusStrip
             if let errorMessage {
                 FireflyErrorBanner(message: errorMessage) { self.errorMessage = nil }
             }
+            Divider()
             footer
         }
-        .padding(14).frame(width: 336).fixedSize(horizontal: false, vertical: true)
-        .background(.ultraThinMaterial)
+        .padding(14)
+        .frame(width: 304)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(FireflyTheme.glassScrim)
         .background(WindowAccessor(reference: popoverHost).frame(width: 0, height: 0))
-        .tint(FireflyTheme.amberText)
+        .tint(FireflyTheme.gold)
         .onReceive(session.$lastStopReason.dropFirst()) { reason in
             if case .assertionFailed(let message) = reason { errorMessage = message }
         }
+        .onAppear { onVisibilityChange(true) }
+        .onDisappear { onVisibilityChange(false) }
     }
 
-    private var hero: some View {
-        FireflyCard(radius: 16, fill: light.opacity(0.075), border: (awake ? FireflyTheme.gold : FireflyTheme.moonText).opacity(0.38)) {
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    FireflyEmblemView(awake: awake, animate: true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(awake ? "Staying Awake" : "Mac Can Sleep").font(.system(size: 16, weight: .bold))
-                        if let remaining = session.remainingTime {
-                            Text(SessionManager.formatRemainingTime(remaining))
-                                .font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
-                        }
-                        Text(modeDescription).font(.system(size: 11)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    Button { perform { try session.toggleDefault() } } label: {
-                        Image(systemName: "power").font(.system(size: 17, weight: .semibold))
-                            .frame(width: 40, height: 40)
-                            .foregroundStyle(awake ? FireflyTheme.ink : FireflyTheme.moonText)
-                            .background {
-                                if awake { Circle().fill(FireflyTheme.amber.gradient) }
-                                else { Circle().fill(.thinMaterial) }
-                            }
-                            .overlay { Circle().strokeBorder(light.opacity(0.45), lineWidth: 0.65) }
-                    }
-                    .buttonStyle(FireflyButtonStyle(radius: 20))
-                    .shadow(color: light.opacity(awake ? 0.27 : 0.08), radius: 6)
-                    .help(awake ? "End this session" : "Start your default session")
-                    .accessibilityLabel(awake ? "End session" : "Start default session")
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 11) {
+                Button { perform { try session.toggleDefault() } } label: {
+                    FireflyControlBadge(awake: awake, animate: true, size: 36)
                 }
-                .padding(13).frame(minHeight: 82)
-                .background {
-                    ZStack {
-                        RadialGradient(colors: [light.opacity(0.28), .clear], center: UnitPoint(x: 0.13, y: 0.47),
-                                       startRadius: 0, endRadius: 115)
-                        FireflyHorizon(awake: awake)
+                .buttonStyle(.plain)
+                .help(awake ? "End this session" : "Start your default session")
+                .accessibilityLabel(awake ? "End session" : "Start default session")
+
+                VStack(alignment: .leading, spacing: 1.5) {
+                    if let remaining = session.remainingTime {
+                        Text(SessionManager.formatRemainingTime(remaining))
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    } else {
+                        Text(awake ? "Staying Awake" : "Firefly")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
                     }
+                    Text(statusSubtitle)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(FireflyTheme.glassTextMuted)
+                        .lineLimit(1)
                 }
-                if awake && session.remainingTime != nil {
-                    Divider()
-                    HStack(spacing: 4) {
-                        Text("Extend").font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Toggle("Keep Awake", isOn: Binding(
+                    get: { awake },
+                    set: { enabled in
+                        guard enabled != awake else { return }
+                        perform { try session.toggleDefault() }
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(FireflyTheme.gold)
+            }
+
+            if awake && session.remainingTime != nil {
+                VStack(spacing: 7) {
+                    progressBar
+                    HStack(spacing: 5) {
+                        Text("Extend")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(FireflyTheme.glassTextMuted)
                         Spacer(minLength: 0)
                         ForEach([15, 30, 60], id: \.self) { amount in
                             Button {
                                 perform { try session.extend(by: Double(amount * 60)) }
                             } label: {
-                                Text(amount == 60 ? "+1h" : "+\(amount)m").font(.caption.weight(.medium))
-                                    .padding(.horizontal, 6).frame(height: 22)
-                                    .background(FireflyTheme.amber.opacity(0.12), in: Capsule())
-                            }.buttonStyle(FireflyButtonStyle(radius: 11))
+                                Text(amount == 60 ? "+1h" : "+\(amount)m")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .padding(.horizontal, 8)
+                                    .frame(height: 22)
+                                    .background(FireflyTheme.controlFill, in: Capsule())
+                            }
+                            .buttonStyle(FireflyInteractiveStyle(radius: 11))
                         }
-                    }.padding(.horizontal, 9).padding(.vertical, 6)
-                        .transition(.opacity)
+                    }
                 }
-            }.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: awake)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: awake)
     }
 
-    private var modeDescription: String {
+    private var progressBar: some View {
+        GeometryReader { geo in
+            let progress = sessionProgress
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.10))
+                if progress > 0 {
+                    Capsule()
+                        .fill(LinearGradient(colors: [FireflyTheme.amber, FireflyTheme.gold],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(4, geo.size.width * progress))
+                }
+            }
+        }
+        .frame(height: 3.5)
+    }
+
+    private var sessionProgress: CGFloat {
+        guard let remaining = session.remainingTime, let total = session.totalDuration, total > 0 else { return 0 }
+        return CGFloat(min(1, max(0, remaining / total)))
+    }
+
+    private var statusSubtitle: String {
         switch session.mode {
-        case nil: "Click to keep your Mac awake"
+        case nil: "Off"
         case .indefinite: "Indefinitely"
         case .duration(let seconds): "For " + durationText(max(1, Int((seconds / 60).rounded())))
         case .until(let date): "Until " + date.formatted(date: .omitted, time: .shortened)
-        case .whileAppRunning(_, let name, _): "While \(name) is running"
+        case .whileAppRunning(_, let name, _): "While \(name) runs"
         }
     }
 
-    private var switcher: some View {
-        HStack(spacing: 1) {
-            ForEach(SessionTab.allCases, id: \.self) { item in
-                Button {
-                    tab = item
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: item.icon).font(.system(size: 10, weight: .medium))
-                        Text(item.rawValue).font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(tab == item ? Color.primary : Color.secondary)
-                    .frame(maxWidth: .infinity).frame(height: 26)
-                    .background {
-                        if tab == item {
-                            Capsule().fill(Color(nsColor: .controlBackgroundColor))
-                                .shadow(color: .black.opacity(0.10), radius: 1.5, y: 0.5)
-                                .matchedGeometryEffect(id: "selection", in: selection)
-                        }
-                    }
-                }.buttonStyle(FireflyButtonStyle(radius: 13))
-                    .accessibilityAddTraits(tab == item ? .isSelected : [])
+    private func updateNotice(_ tagName: String) -> some View {
+        Button {
+            closeMenuBarWindow()
+            DispatchQueue.main.async { windows.showUpdates() }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .foregroundStyle(FireflyTheme.amberText)
+                Text("Firefly \(tagName) available")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("Update")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(FireflyTheme.amberText)
             }
-        }.padding(3).background(Color.primary.opacity(0.065), in: Capsule())
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: tab)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(FireflyTheme.amber.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(FireflyInteractiveStyle(radius: 8))
     }
 
     private var quick: some View {
-        Grid(horizontalSpacing: 7, verticalSpacing: 8) {
+        Grid(horizontalSpacing: 7, verticalSpacing: 7) {
             ForEach([[15, 30, 60], [120, 240, 0]], id: \.self) { row in
                 GridRow {
                     ForEach(row, id: \.self) { amount in
-                        let mode: SessionMode = amount == 0 ? .indefinite : .duration(Double(amount * 60))
-                        let selected = session.mode == mode
-                        Button { start(mode) } label: {
-                            FireflyCard(radius: 10, fill: selected ? FireflyTheme.amber.opacity(0.17) : FireflyTheme.card,
-                                        border: selected ? FireflyTheme.gold.opacity(0.8) : FireflyTheme.edge) {
-                                HStack(spacing: 3) {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(amount == 0 ? "∞" : durationText(amount))
-                                            .font(.system(size: 17, weight: .semibold, design: .rounded))
-                                        Text(amount == 0 ? "Forever" : (amount < 60 ? "min" : (amount == 60 ? "hour" : "hours")))
-                                            .font(.system(size: 10)).foregroundStyle(.secondary)
-                                    }
-                                    Spacer(minLength: 0)
-                                    if selected {
-                                        Image(systemName: "checkmark.circle.fill").font(.caption)
-                                            .foregroundStyle(FireflyTheme.amberText)
-                                    }
-                                }.padding(.horizontal, 11).frame(maxWidth: .infinity).frame(height: 62)
-                            }
-                        }.buttonStyle(FireflyButtonStyle(radius: 10))
-                            .accessibilityLabel(amount == 0 ? "Indefinite session" : "\(amount) minute session")
-                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        quickTile(amount)
                     }
                 }
             }
         }
+        .padding(.vertical, 4)
     }
 
-    private var statusStrip: some View {
-        FireflyCard(radius: 10) {
-            HStack(spacing: 6) {
-                let state = monitor.state
-                let level = state.batteryLevel ?? 100
-                let symbol = level > 87 ? 100 : level > 62 ? 75 : level > 37 ? 50 : level > 12 ? 25 : 0
-                Image(systemName: state.isOnACPower ? "bolt.fill" : "battery.\(symbol)percent")
-                    .foregroundStyle(state.isOnACPower || level > 35 ? Color.green : (level > 15 ? FireflyTheme.amberText : .red))
-                Text(state.isOnACPower ? "AC Power" : ("Battery" + (state.batteryLevel.map { " · \($0)%" } ?? "")))
-                    .font(.system(size: 11, weight: .medium))
-                Spacer(minLength: 2)
-                displayChip
-            }.padding(.leading, 11).padding(.trailing, 6).padding(.vertical, 5)
+    private func quickTile(_ minutes: Int) -> some View {
+        let mode: SessionMode = minutes == 0 ? .indefinite : .duration(Double(minutes * 60))
+        let selected = session.mode == mode
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button { start(mode) } label: {
+            VStack(spacing: 1.5) {
+                Text(minutes == 0 ? "∞" : durationText(minutes))
+                    .font(.system(size: minutes == 0 ? 19 : 15, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(selected ? FireflyTheme.amberText : Color.primary)
+                if minutes == 0 {
+                    Text("Forever")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(selected ? FireflyTheme.amberText : FireflyTheme.glassTextMuted)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(selected ? FireflyTheme.amber.opacity(0.18) : FireflyTheme.controlFill, in: shape)
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(FireflyTheme.amberText)
+                        .padding(6)
+                }
+            }
         }
-    }
-
-    private var displayChip: some View {
-        let sleep = preferences.allowDisplaySleep
-        return Button { preferences.allowDisplaySleep.toggle() } label: {
-            HStack(spacing: 4) {
-                Image(systemName: sleep ? "moon.zzz.fill" : "sun.max.fill")
-                    .foregroundStyle(sleep ? FireflyTheme.moonText : FireflyTheme.amberText)
-                Text(sleep ? "Display Sleep" : "Display Awake")
-            }.font(.system(size: 10, weight: .medium))
-                .padding(.horizontal, 7).frame(height: 22)
-                .background(Color.primary.opacity(0.055), in: Capsule())
-        }.buttonStyle(FireflyButtonStyle(radius: 11))
-            .help(sleep ? "Click to keep the display on during sessions" : "Click to allow display sleep during sessions")
-            .accessibilityLabel("Allow display sleep during sessions").accessibilityValue(sleep ? "On" : "Off")
+        .buttonStyle(FireflyInteractiveStyle(radius: 10))
+        .accessibilityLabel(minutes == 0 ? "Indefinite session" : "\(minutes) minute session")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var footer: some View {
-        VStack(spacing: 5) {
-            Divider()
-            HStack(spacing: 2) {
-                Text("v\(AppMetadata.currentVersion)").font(.caption2).foregroundStyle(.secondary)
-                Spacer(minLength: 1)
-                Button {
-                    closeMenuBarWindow()
-                    preferences.menuBarStyle = .list
-                } label: {
-                    Image(systemName: "list.bullet").frame(width: 23, height: 23)
-                        .foregroundStyle(.secondary)
-                }.buttonStyle(FireflyButtonStyle(radius: 5))
-                    .help("Switch to List menu style").accessibilityLabel("Switch to List menu style")
-                footerButton("Updates", "arrow.down.circle", action: {
-                    closeMenuBarWindow()
-                    DispatchQueue.main.async { windows.showUpdatesCheckingIfNeeded() }
-                })
-                footerButton("Settings", "gearshape") {
-                    closeMenuBarWindow()
-                    DispatchQueue.main.async { windows.showSettings() }
-                }
-                footerButton("Quit", "power") { NSApp.terminate(nil) }
+        HStack(spacing: 4) {
+            Button {
+                closeMenuBarWindow()
+                preferences.menuBarStyle = .list
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(FireflyTheme.glassTextControl)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(FireflyInteractiveStyle(radius: 6))
+            .help("Switch to List menu style")
+            .accessibilityLabel("Switch to List menu style")
+
+            Spacer(minLength: 0)
+
+            footerLink("Updates", badge: updates.availableRelease != nil) {
+                closeMenuBarWindow()
+                DispatchQueue.main.async { windows.showUpdatesCheckingIfNeeded() }
+            }
+            footerLink("Settings…") {
+                closeMenuBarWindow()
+                DispatchQueue.main.async { windows.showSettings() }
+            }
+            footerLink("Quit") {
+                NSApp.terminate(nil)
             }
         }
     }
 
+    private func footerLink(_ title: String, badge: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if badge {
+                    Circle().fill(FireflyTheme.gold).frame(width: 5, height: 5)
+                }
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(FireflyTheme.glassTextControl)
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 24)
+        }
+        .buttonStyle(FireflyInteractiveStyle(radius: 6))
+    }
+
     private func closeMenuBarWindow() {
+        onVisibilityChange(false)
         let popoverWindow = popoverHost.window
         dismiss()
         if let popoverWindow, popoverWindow.isVisible {
             popoverWindow.close()
         }
-    }
-
-    private func footerButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .overlay(alignment: .topTrailing) {
-                        if title == "Updates", updates.availableRelease != nil {
-                            Circle().fill(FireflyTheme.gold).frame(width: 5, height: 5).offset(x: 2, y: -1)
-                        }
-                    }
-                Text(title)
-            }.font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
-                .padding(.horizontal, 5).frame(height: 23)
-        }.buttonStyle(FireflyButtonStyle(radius: 5))
     }
 
     private func start(_ mode: SessionMode) { perform { try session.start(mode: mode) } }

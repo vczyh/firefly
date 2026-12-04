@@ -35,4 +35,37 @@ struct MenuListViewModelTests {
         #expect(menu.deadline == deadline.addingTimeInterval(900))
         #expect(menu.status(now: now, calendar: calendar) == "Awake · Until Tomorrow 00:10")
     }
+
+    @Test func menuBarCountdownDefersWidthChangesWhilePopoverIsOpen() throws {
+        var now = Date(timeIntervalSince1970: 1_700_000_000)
+        let suite = try DefaultsSuite()
+        let prefs = PreferencesStore(defaults: suite.defaults)
+        prefs.showCountdownInMenuBar = true
+        let session = SessionManager(power: TestPower(), preferences: prefs, now: { now })
+        let model = FireflyAppModel(preferences: prefs, session: session)
+
+        // Starting a timed session while the popover is open should not expand the status item yet.
+        model.setPopoverOpen(true)
+        try session.start(mode: .duration(900))
+        #expect(model.menuBarCountdown == nil)
+
+        // Closing the popover immediately publishes the live countdown.
+        model.setPopoverOpen(false)
+        #expect(model.menuBarCountdown == "15:00")
+
+        // While open, same-width ticks still update, but width-changing transitions defer until close.
+        model.setPopoverOpen(true)
+        now.addTimeInterval(1)
+        session.tick()
+        #expect(model.menuBarCountdown == "14:59")
+
+        try session.start(mode: .duration(3600))
+        #expect(model.menuBarCountdown == "14:59")
+
+        session.stop()
+        #expect(model.menuBarCountdown == "14:59")
+
+        model.setPopoverOpen(false)
+        #expect(model.menuBarCountdown == nil)
+    }
 }

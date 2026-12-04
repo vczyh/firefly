@@ -33,6 +33,7 @@ public enum SessionError: LocalizedError {
 public final class SessionManager: ObservableObject {
     @Published public private(set) var mode: SessionMode?
     @Published public private(set) var remainingTime: TimeInterval?
+    @Published public private(set) var totalDuration: TimeInterval?
     @Published public private(set) var deadline: Date?
     @Published public private(set) var startedByACTrigger = false
     @Published public private(set) var lastStopReason: SessionStopReason?
@@ -94,6 +95,7 @@ public final class SessionManager: ObservableObject {
         }
         self.mode = mode
         deadline = nextDeadline
+        totalDuration = nextDeadline.map { max(1, $0.timeIntervalSince(currentTime)) }
         self.startedByACTrigger = startedByACTrigger
         lastStopReason = nil
         updateRemainingTime(at: currentTime)
@@ -106,6 +108,7 @@ public final class SessionManager: ObservableObject {
         mode = nil
         deadline = nil
         remainingTime = nil
+        totalDuration = nil
         startedByACTrigger = false
         if wasActive {
             lastStopReason = reason
@@ -127,6 +130,7 @@ public final class SessionManager: ObservableObject {
         guard let deadline else { return }
         let extended = deadline.addingTimeInterval(interval)
         self.deadline = extended
+        if let totalDuration { self.totalDuration = totalDuration + interval }
         switch mode {
         case .until: mode = .until(extended)
         case .duration(let seconds): mode = .duration(seconds + interval)

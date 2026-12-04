@@ -26,9 +26,9 @@ final class WindowCoordinator {
     let updates: UpdateCoordinator
     private let session: SessionManager
     private let notifications: NotificationService
+    private let settingsNavigation = SettingsNavigation()
     private var pickerWindow: NSWindowController?
     private var settingsWindow: NSWindowController?
-    private var updateWindow: NSWindowController?
 
     init(preferences: PreferencesStore, updates: UpdateCoordinator, session: SessionManager, notifications: NotificationService) {
         self.preferences = preferences
@@ -37,10 +37,13 @@ final class WindowCoordinator {
         self.notifications = notifications
     }
 
-    func showSettings() {
+    func showSettings(section: SettingsSection? = nil) {
+        if let section {
+            settingsNavigation.section = section
+        }
         if settingsWindow == nil {
-            settingsWindow = makeWindow(title: "Firefly Settings", view: SettingsView(
-                preferences: preferences, updates: updates, windows: self, notifications: notifications
+            settingsWindow = makeWindow(title: "Firefly Settings", fullSizeContent: true, view: SettingsView(
+                preferences: preferences, updates: updates, notifications: notifications, navigation: settingsNavigation
             ))
         }
         show(settingsWindow)
@@ -57,7 +60,6 @@ final class WindowCoordinator {
         }
         pickerWindow = makeWindow(title: "Start New Session", view: picker)
         pickerWindow?.window?.level = .floating
-        pickerWindow?.window?.titleVisibility = .visible
         show(pickerWindow)
     }
 
@@ -69,26 +71,28 @@ final class WindowCoordinator {
     }
 
     func showUpdates() {
-        if updateWindow == nil {
-            updateWindow = makeWindow(title: "Firefly Updates", view: UpdateWindowView(updates: updates) { [weak self] in
-                self?.updateWindow?.close()
-            })
-        }
-        show(updateWindow)
+        showSettings(section: .updates)
     }
 
-    private func makeWindow<V: View>(title: String, view: V) -> NSWindowController {
+    private func makeWindow<V: View>(title: String, fullSizeContent: Bool = false, view: V) -> NSWindowController {
         let host = NSHostingController(rootView: view)
+        let contentSize = host.view.fittingSize
+        // These fixed-size views already include space for the traffic lights.
+        if fullSizeContent { host.sizingOptions = [] }
         let window = NSWindow(contentViewController: host)
         window.title = title
         window.styleMask = [.titled, .closable, .miniaturizable]
-        // Keep content below the native traffic-light area in both appearances.
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.titlebarSeparatorStyle = .none
+        if fullSizeContent {
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.titlebarSeparatorStyle = .none
+            window.setFrame(NSRect(origin: .zero, size: contentSize), display: false)
+        } else {
+            window.setContentSize(contentSize)
+        }
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.moveToActiveSpace)
-        window.setContentSize(host.view.fittingSize)
         window.layoutIfNeeded()
         window.center()
         return NSWindowController(window: window)
