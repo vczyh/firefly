@@ -27,17 +27,18 @@ bash scripts/validate-version.sh "$version"
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 export MACOSX_DEPLOYMENT_TARGET=13.0
-# SwiftPM can otherwise stamp the deployment target as the linked SDK, which
-# makes AppKit select its older appearance even on systems with Liquid Glass.
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
-args=(-c release --product Firefly
-      -Xlinker -platform_version -Xlinker macos -Xlinker "$MACOSX_DEPLOYMENT_TARGET" -Xlinker "$sdk_version")
+args=(-c release --product Firefly)
 if $universal; then args+=(--arch arm64 --arch x86_64); fi
 swift build "${args[@]}"
 bin=$(swift build "${args[@]}" --show-bin-path)
 rm -rf "$output/Firefly.app"
 mkdir -p "$output/Firefly.app/Contents/MacOS" "$output/Firefly.app/Contents/Resources"
-cp "$bin/Firefly" "$output/Firefly.app/Contents/MacOS/Firefly"
+app_bin="$output/Firefly.app/Contents/MacOS/Firefly"
+cp "$bin/Firefly" "$app_bin"
+# SwiftPM stamps the deployment target as the linked SDK, which makes AppKit
+# fall back to pre-Liquid-Glass appearance on macOS 26+.
+xcrun vtool -set-build-version macos "$MACOSX_DEPLOYMENT_TARGET" "$sdk_version" -replace -output "$app_bin" "$app_bin"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 swiftc -swift-version 6 Sources/Firefly/FireflyGlyph.swift scripts/generate_icon.swift -o "$work/generate_icon"
