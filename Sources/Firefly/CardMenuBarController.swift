@@ -96,7 +96,11 @@ final class CardMenuBarController: NSObject, NSWindowDelegate {
                 guard let self else { return }
                 if style == .card {
                     self.installStatusItemIfNeeded()
-                    self.updateStatusButton()
+                    self.updateStatusButton(
+                        isAwake: self.model.isAwake,
+                        countdown: self.model.menuBarCountdown,
+                        updateTag: self.model.updateTag
+                    )
                 } else {
                     self.closePanel()
                     self.removeStatusItem()
@@ -105,8 +109,8 @@ final class CardMenuBarController: NSObject, NSWindowDelegate {
             .store(in: &subscriptions)
 
         Publishers.CombineLatest3(model.$isAwake, model.$menuBarCountdown, model.$updateTag)
-            .sink { [weak self] _, _, _ in
-                self?.updateStatusButton()
+            .sink { [weak self] isAwake, countdown, updateTag in
+                self?.updateStatusButton(isAwake: isAwake, countdown: countdown, updateTag: updateTag)
             }
             .store(in: &subscriptions)
     }
@@ -131,10 +135,10 @@ final class CardMenuBarController: NSObject, NSWindowDelegate {
         self.statusItem = nil
     }
 
-    private func updateStatusButton() {
+    private func updateStatusButton(isAwake: Bool, countdown: String?, updateTag: String?) {
         guard let button = statusItem?.button else { return }
-        button.image = model.isAwake ? FireflyMenuIcon.awake : FireflyMenuIcon.resting
-        if let countdown = model.menuBarCountdown {
+        button.image = isAwake ? FireflyMenuIcon.awake : FireflyMenuIcon.resting
+        if let countdown {
             let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
             button.attributedTitle = NSAttributedString(
                 string: " " + countdown,
@@ -143,7 +147,7 @@ final class CardMenuBarController: NSObject, NSWindowDelegate {
         } else {
             button.title = ""
         }
-        button.toolTip = model.updateTag.map { "Firefly — update available: \($0)" } ?? "Firefly — click for controls"
+        button.toolTip = updateTag.map { "Firefly — update available: \($0)" } ?? "Firefly — click for controls"
     }
 
     @objc private func togglePanel() {
