@@ -54,6 +54,20 @@ struct TriggerCoordinatorTests {
         #expect(session.mode == nil)
     }
 
+    @Test func reassigningEnabledACTriggerPreservesManualStop() {
+        monitor.update(ac: true, level: 80)
+        #expect(session.mode == .indefinite)
+        session.stop()
+
+        prefs.autoActivateOnACPower = true
+        #expect(session.mode == nil)
+        prefs.autoActivateOnACPower = false
+        #expect(session.mode == nil)
+        prefs.autoActivateOnACPower = true
+        #expect(session.mode == .indefinite)
+        #expect(session.startedByACTrigger)
+    }
+
     @Test func batteryThresholdStopsActiveSessionOnlyOnBattery() throws {
         try session.start(mode: .indefinite)
         monitor.update(ac: true, level: 5)
@@ -73,6 +87,82 @@ struct TriggerCoordinatorTests {
         prefs.deactivateOnBatteryDisconnect = false
         prefs.stopOnLowBattery = false
         monitor.update(ac: false, level: 4)
+        #expect(session.mode == .indefinite)
+    }
+
+    @Test func enablingACTriggerStartsImmediatelyAndRespectsManualStop() {
+        prefs.autoActivateOnACPower = false
+        monitor.update(ac: true, level: 80)
+        #expect(session.mode == nil)
+
+        prefs.autoActivateOnACPower = true
+        #expect(session.mode == .indefinite)
+        #expect(session.startedByACTrigger)
+        session.stop()
+        monitor.update(ac: true, level: 81)
+        #expect(session.mode == nil)
+
+        prefs.autoActivateOnACPower = false
+        prefs.autoActivateOnACPower = true
+        #expect(session.mode == .indefinite)
+        #expect(session.startedByACTrigger)
+    }
+
+    @Test func enablingLowBatteryStopEvaluatesCurrentLevel() throws {
+        prefs.stopOnLowBattery = false
+        prefs.lowBatteryThreshold = 20
+        monitor.update(ac: false, level: 18)
+        try session.start(mode: .indefinite)
+
+        prefs.stopOnLowBattery = true
+        #expect(session.mode == nil)
+        #expect(session.lastStopReason == .lowBattery(18))
+    }
+
+    @Test func raisingThresholdEvaluatesCurrentLevel() throws {
+        prefs.lowBatteryThreshold = 15
+        prefs.stopOnLowBattery = true
+        try session.start(mode: .indefinite)
+        monitor.update(ac: false, level: 18)
+        #expect(session.mode == .indefinite)
+
+        prefs.lowBatteryThreshold = 20
+        #expect(session.mode == nil)
+        #expect(session.lastStopReason == .lowBattery(18))
+    }
+
+    @Test func lowBatteryPreferenceChangesPreserveSessionOnAC() throws {
+        prefs.stopOnLowBattery = false
+        prefs.lowBatteryThreshold = 20
+        try session.start(mode: .duration(600))
+        monitor.update(ac: true, level: 18)
+
+        prefs.stopOnLowBattery = true
+        #expect(session.mode == .duration(600))
+        prefs.lowBatteryThreshold = 15
+        prefs.lowBatteryThreshold = 20
+        #expect(session.mode == .duration(600))
+    }
+
+    @Test func stoppedCoordinatorIgnoresACPreference() {
+        prefs.autoActivateOnACPower = false
+        monitor.update(ac: true, level: 80)
+        triggers.stop()
+        prefs.autoActivateOnACPower = true
+        #expect(session.mode == nil)
+    }
+
+    @Test func stoppedCoordinatorIgnoresLowBatteryPreferences() throws {
+        prefs.stopOnLowBattery = false
+        prefs.lowBatteryThreshold = 20
+        monitor.update(ac: false, level: 18)
+        try session.start(mode: .indefinite)
+        triggers.stop()
+
+        prefs.stopOnLowBattery = true
+        #expect(session.mode == .indefinite)
+        prefs.lowBatteryThreshold = 15
+        prefs.lowBatteryThreshold = 20
         #expect(session.mode == .indefinite)
     }
 }

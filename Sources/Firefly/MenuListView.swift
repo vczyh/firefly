@@ -120,8 +120,12 @@ struct MenuListContent: View {
             }
             ForEach(menu.runningApps, id: \.processIdentifier) { app in
                 let active = if case .whileAppRunning(_, _, let pid) = menu.mode { pid == app.processIdentifier } else { false }
-                Toggle(app.localizedName ?? "Application", isOn: Binding(get: { active }, set: { _ in
-                    perform { try session.start(whileRunning: app) }
+                Toggle(app.localizedName ?? "Application", isOn: Binding(get: { active }, set: { enabled in
+                    if enabled {
+                        perform { try session.start(whileRunning: app) }
+                    } else if active {
+                        session.stop()
+                    }
                 }))
             }
         }

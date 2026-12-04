@@ -49,9 +49,7 @@ struct PopoverView: View {
                     case .quick: quick
                     case .custom: CustomSessionPanel(minutes: $minutes, start: start)
                     case .until: UntilSessionPanel(time: $until, start: start)
-                    case .app: AppSessionPanel(mode: session.mode, select: { app in
-                        perform { try session.start(whileRunning: app) }
-                    }, apps: menuList.runningApps)
+                    case .app: AppSessionPanel(mode: session.mode, select: startApp, apps: menuList.runningApps)
                     }
                 }
                 .frame(height: tabPanelHeight, alignment: .top)
@@ -281,6 +279,15 @@ struct PopoverView: View {
     }
 
     private func start(_ mode: SessionMode) { perform { try session.start(mode: mode) } }
+
+    private func startApp(_ app: NSRunningApplication) {
+        if case .whileAppRunning(_, _, let pid) = session.mode, pid == app.processIdentifier {
+            session.stop()
+            errorMessage = nil
+        } else {
+            perform { try session.start(whileRunning: app) }
+        }
+    }
 
     private func perform(_ action: () throws -> Void) {
         do {
