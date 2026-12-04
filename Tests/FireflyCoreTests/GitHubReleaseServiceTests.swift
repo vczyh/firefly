@@ -4,13 +4,13 @@ import Testing
 
 struct GitHubReleaseServiceTests {
     @Test(arguments: ["team/firefly", " \tteam/firefly\r\n"])
-    func latestStableUsesLatestEndpoint(repository: String) async throws {
+    func latestStableUsesReleasesEndpoint(repository: String) async throws {
         let release = try makeRelease("v1.2.0")
         let service = GitHubReleaseService(http: StubHTTP { request in
-            #expect(request.url?.absoluteString == "https://api.github.com/repos/team/firefly/releases/latest")
+            #expect(request.url?.absoluteString == "https://api.github.com/repos/team/firefly/releases?per_page=100")
             #expect(request.value(forHTTPHeaderField: "User-Agent") == "Firefly/1.0.0")
             #expect(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
-            return (200, try JSONEncoder().encode(release))
+            return (200, try JSONEncoder().encode([release]))
         })
         let result = try await service.fetch(repository: repository, includePrereleases: false, version: "1.0.0")
         #expect(result == release)
@@ -26,13 +26,44 @@ struct GitHubReleaseServiceTests {
         })
         let result = try await service.fetch(repository: "team/firefly", includePrereleases: true, version: "1.0.0")
         #expect(result == candidates.first)
+        let all = try await service.fetchReleases(repository: "team/firefly", includePrereleases: true, version: "1.0.0")
+        #expect(all.map(\.tag_name) == ["v2.0.0-beta.10", "v2.0.0-beta.2", "v1.9.0"])
     }
 
     @Test(arguments: [true, false]) func stableCheckFiltersUnpublishedOrPreviewRelease(draft: Bool) async throws {
         let release = try makeRelease("2.0.0", prerelease: !draft, draft: draft)
-        let service = GitHubReleaseService(http: StubHTTP { _ in (200, try JSONEncoder().encode(release)) })
+        let service = GitHubReleaseService(http: StubHTTP { _ in (200, try JSONEncoder().encode([release])) })
         let result = try await service.fetch(repository: "team/firefly", includePrereleases: false, version: "1.0.0")
         #expect(result == nil)
+    }
+
+    @Test func fetchReleasesSortsDescendingAndDeduplicatesSemanticVersions() async throws {
+        let releases = try [
+            makeRelease("v1.1.0"),
+            makeRelease("v1.3.0"),
+            makeRelease("1.2.0"),
+            makeRelease("v1.2.0"),
+            makeRelease("v1.4.0-rc.1", prerelease: true),
+            makeRelease("v1.5.0", draft: true),
+        ]
+        let service = GitHubReleaseService(http: StubHTTP { _ in (200, try JSONEncoder().encode(releases)) })
+        let stable = try await service.fetchReleases(repository: "team/firefly", includePrereleases: false, version: "1.0.0")
+        #expect(stable.map(\.tag_name) == ["v1.3.0", "1.2.0", "v1.1.0"])
+    }
+
+    @Test func formattedNotesStripsFullChangelogFooterWhenRequested() throws {
+        let release = try makeRelease(
+            "v0.1.5",
+            body: "- Fix popover shift\n- Add liquid glass polish\n\n**Full Changelog**: [`v0.1.4...v0.1.5`](https://github.com/vczyh/firefly/compare/v0.1.4...v0.1.5)\n"
+        )
+        #expect(release.formattedNotes(stripFullChangelogFooter: false).contains("**Full Changelog**"))
+        #expect(release.formattedNotes(stripFullChangelogFooter: true) == "- Fix popover shift\n- Add liquid glass polish")
+
+        let footerOnly = try makeRelease("v0.1.6", body: "**Full Changelog**: v0.1.5...v0.1.6")
+        #expect(footerOnly.formattedNotes(stripFullChangelogFooter: true) == "**Full Changelog**: v0.1.5...v0.1.6")
+
+        let empty = try makeRelease("v0.1.7", body: "   \n ")
+        #expect(empty.formattedNotes(stripFullChangelogFooter: true) == "No release notes provided.")
     }
 
     @Test func notFoundReturnsNil() async throws {

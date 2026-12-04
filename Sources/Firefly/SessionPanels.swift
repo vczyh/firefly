@@ -200,7 +200,8 @@ private struct SessionStepper: View {
     let step: (Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return HStack(spacing: 2) {
             stepButton(increasing: false).disabled(!canDecrease)
             VStack(spacing: 0) {
                 BoundedDigitField(value: $value, maximum: maximum, zeroPadWidth: zeroPadWidth, label: accessibilityTitle ?? title)
@@ -211,7 +212,8 @@ private struct SessionStepper: View {
         }
         .padding(.horizontal, 6)
         .frame(height: 42)
-        .background(FireflyTheme.controlFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(FireflyTheme.glassWell, in: shape)
+        .overlay { shape.strokeBorder(FireflyTheme.glassWellStroke, lineWidth: 0.5).allowsHitTesting(false) }
     }
 
     private func stepButton(increasing: Bool) -> some View {
@@ -220,7 +222,7 @@ private struct SessionStepper: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(FireflyTheme.glassTextControl)
                 .frame(width: 22, height: 22)
-                .background(FireflyTheme.controlFill, in: Circle())
+                .background(FireflyTheme.glassInnerButton, in: Circle())
         }
         .buttonStyle(FireflyInteractiveStyle(radius: 11))
         .accessibilityLabel("\(increasing ? "Increase" : "Decrease") \((accessibilityTitle ?? title).lowercased())")
@@ -239,7 +241,7 @@ private struct TimeChip: View {
                 .foregroundStyle(selected ? FireflyTheme.amberText : FireflyTheme.glassTextControl)
                 .frame(maxWidth: .infinity)
                 .frame(height: 22)
-                .background(selected ? FireflyTheme.amber.opacity(0.18) : FireflyTheme.controlFill, in: Capsule())
+                .background(selected ? FireflyTheme.glassWellSelected : FireflyTheme.glassWell, in: Capsule())
         }
         .buttonStyle(FireflyInteractiveStyle(radius: 11))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -323,7 +325,8 @@ struct AppSessionPanel: View {
             }
         }
         .frame(height: SessionTab.panelHeight)
-        .background(FireflyTheme.controlFill, in: shape)
+        .background(FireflyTheme.glassWell, in: shape)
+        .overlay { shape.strokeBorder(FireflyTheme.glassWellStroke, lineWidth: 0.5).allowsHitTesting(false) }
         .clipShape(shape)
     }
 

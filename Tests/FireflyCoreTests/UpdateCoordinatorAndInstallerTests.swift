@@ -44,17 +44,47 @@ struct UpdateCoordinatorAndInstallerTests {
         let suite = try DefaultsSuite()
         let prefs = PreferencesStore(defaults: suite.defaults)
         let release = try makeRelease(tag)
-        let http = StubHTTP { _ in (200, try JSONEncoder().encode(release)) }
+        let http = StubHTTP { _ in (200, try JSONEncoder().encode([release])) }
         let updater = UpdateCoordinator(preferences: prefs, currentVersion: "1.2.0", http: http)
         await updater.checkForUpdates(userInitiated: true)
         if tag == "v2.0.0" {
             guard case .available(let found) = updater.state else { Issue.record("Expected available"); return }
             #expect(found == release)
+            #expect(updater.availableReleases == [release])
         } else {
             guard case .upToDate = updater.state else { Issue.record("Expected up to date"); return }
             #expect(updater.availableRelease == nil)
+            #expect(updater.availableReleases.isEmpty)
         }
         #expect(prefs.lastUpdateCheckDate != nil)
+    }
+
+    @Test(arguments: [false, true])
+    func aggregatesIntermediateReleasesInDescendingOrder(includePrereleases: Bool) async throws {
+        let suite = try DefaultsSuite()
+        let prefs = PreferencesStore(defaults: suite.defaults)
+        prefs.includePrereleases = includePrereleases
+        let releases = try [
+            makeRelease("v0.1.3", body: "- Added v0.1.3"),
+            makeRelease("v0.1.5", body: "- Added v0.1.5"),
+            makeRelease("v0.1.4-beta.1", prerelease: true, body: "- Beta change"),
+            makeRelease("v0.1.4", body: "- Added v0.1.4"),
+            makeRelease("v0.1.2", body: "- Installed version"),
+            makeRelease("v0.1.1", body: "- Older version"),
+            makeRelease("v0.1.6", draft: true, body: "- Draft"),
+        ]
+        let http = StubHTTP { _ in (200, try JSONEncoder().encode(releases)) }
+        let updater = UpdateCoordinator(preferences: prefs, currentVersion: "0.1.2", http: http)
+        await updater.checkForUpdates(userInitiated: true)
+        #expect(updater.availableRelease?.tag_name == "v0.1.5")
+        let expected = includePrereleases
+            ? ["v0.1.5", "v0.1.4", "v0.1.4-beta.1", "v0.1.3"]
+            : ["v0.1.5", "v0.1.4", "v0.1.3"]
+        #expect(updater.availableReleases.map(\.tag_name) == expected)
+
+        updater.skipVersion("v0.1.5")
+        #expect(updater.availableRelease == nil)
+        #expect(updater.availableReleases.isEmpty)
     }
 
     @Test(arguments: [false, true])
@@ -64,8 +94,7 @@ struct UpdateCoordinatorAndInstallerTests {
         let prefs = PreferencesStore(defaults: suite.defaults)
         prefs.includePrereleases = includePrereleases
         let http = StubHTTP { request in
-            let suffix = includePrereleases ? "" : "/latest"
-            #expect(request.url?.absoluteString == "https://api.github.com/repos/vczyh/firefly/releases" + suffix)
+            #expect(request.url?.absoluteString == "https://api.github.com/repos/vczyh/firefly/releases?per_page=100")
             return (404, Data())
         }
         let updater = UpdateCoordinator(preferences: prefs, http: http)
@@ -77,7 +106,7 @@ struct UpdateCoordinatorAndInstallerTests {
         let suite = try DefaultsSuite()
         let prefs = PreferencesStore(defaults: suite.defaults)
         let release = try makeRelease("v2.0.0")
-        let http = StubHTTP { _ in (200, try JSONEncoder().encode(release)) }
+        let http = StubHTTP { _ in (200, try JSONEncoder().encode([release])) }
         let updater = UpdateCoordinator(preferences: prefs, currentVersion: "1.0.0", http: http)
         await updater.checkForUpdates(userInitiated: false)
         #expect(updater.availableRelease == release)
@@ -127,7 +156,7 @@ struct UpdateCoordinatorAndInstallerTests {
         let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         let release = try makeRelease("v2.0.0", assets: fixture == .missingChecksum ? [zipName] : [zipName, "checksums.txt"])
         let http = StubHTTP { request in
-            if request.url?.lastPathComponent == "latest" { return (200, try JSONEncoder().encode(release)) }
+            if request.url?.path.hasSuffix("/releases") == true { return (200, try JSONEncoder().encode([release])) }
             #expect(request.url == release.checksum?.browser_download_url)
             #expect(request.value(forHTTPHeaderField: "User-Agent") == "Firefly/1.0.0")
             let filename = fixture == .mismatchedFilename ? "unrelated.zip" : zipName

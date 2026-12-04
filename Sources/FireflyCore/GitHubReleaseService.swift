@@ -48,6 +48,24 @@ public struct ReleaseInfo: Codable, Sendable, Equatable {
         assets.first { $0.name == "checksums.txt" }
             ?? zip.flatMap { archive in assets.first { $0.name == "\(archive.name).sha256" } }
     }
+    public func formattedNotes(stripFullChangelogFooter: Bool = false) -> String {
+        guard let body else { return "No release notes provided." }
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "No release notes provided." }
+        guard stripFullChangelogFooter else { return trimmed }
+        let lines = trimmed.components(separatedBy: .newlines)
+        var end = lines.count
+        while end > 0 {
+            let line = lines[end - 1].trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("**Full Changelog**:") {
+                end -= 1
+            } else {
+                break
+            }
+        }
+        let cleaned = lines[..<end].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? trimmed : cleaned
+    }
 }
 
 public enum UpdateError: LocalizedError {
@@ -62,9 +80,13 @@ public struct GitHubReleaseService: Sendable {
     public init(http: any HTTPDataFetching = URLSession.shared) { self.http = http }
 
     public func fetch(repository: String, includePrereleases: Bool, version: String) async throws -> ReleaseInfo? {
+        try await fetchReleases(repository: repository, includePrereleases: includePrereleases, version: version).first
+    }
+
+    public func fetchReleases(repository: String, includePrereleases: Bool, version: String) async throws -> [ReleaseInfo] {
         let repository = repository.trimmingCharacters(in: .whitespacesAndNewlines)
         guard repository.range(of: #"^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*\z"#, options: .regularExpression) != nil,
-              let url = URL(string: "https://api.github.com/repos/\(repository)/releases\(includePrereleases ? "" : "/latest")") else {
+              let url = URL(string: "https://api.github.com/repos/\(repository)/releases?per_page=100") else {
             throw UpdateError.message("Enter a GitHub repository as owner/repo.")
         }
         var request = URLRequest(url: url)
@@ -72,17 +94,20 @@ public struct GitHubReleaseService: Sendable {
         request.setValue("Firefly/\(version)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await http.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode
-        if status == 404 { return nil }
+        if status == 404 { return [] }
         if status == 403 { throw UpdateError.message("GitHub denied the request or its rate limit was reached. Try again later.") }
         guard status == 200 else { throw UpdateError.message("GitHub returned HTTP \(status ?? 0).") }
-        let decoder = JSONDecoder()
-        let releases = includePrereleases
-            ? try decoder.decode([ReleaseInfo].self, from: data)
-            : [try decoder.decode(ReleaseInfo.self, from: data)]
-        return releases.compactMap { release -> (ReleaseInfo, SemanticVersion)? in
+        let releases = try JSONDecoder().decode([ReleaseInfo].self, from: data)
+        let sorted = releases.compactMap { release -> (ReleaseInfo, SemanticVersion)? in
             guard !release.draft, includePrereleases || !release.prerelease,
                   let version = SemanticVersion(release.tag_name) else { return nil }
             return (release, version)
-        }.max { $0.1 < $1.1 }?.0
+        }.sorted { $0.1 > $1.1 }
+        var seen: [SemanticVersion] = []
+        return sorted.compactMap { item in
+            guard !seen.contains(item.1) else { return nil }
+            seen.append(item.1)
+            return item.0
+        }
     }
 }

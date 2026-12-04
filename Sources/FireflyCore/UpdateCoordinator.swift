@@ -26,7 +26,7 @@ public final class UpdateCoordinator: ObservableObject {
     private let terminate: () -> Void
     private var scheduler: Task<Void, Never>?
     private var stagingRoot: URL?
-    private var selectedRelease: ReleaseInfo?
+    private var selectedReleases: [ReleaseInfo] = []
 
     public init(
         preferences: PreferencesStore,
@@ -45,7 +45,8 @@ public final class UpdateCoordinator: ObservableObject {
         service = GitHubReleaseService(http: http)
     }
 
-    public var availableRelease: ReleaseInfo? { selectedRelease }
+    public var availableRelease: ReleaseInfo? { selectedReleases.first }
+    public var availableReleases: [ReleaseInfo] { selectedReleases }
     public var isBusy: Bool {
         switch state {
         case .checking, .downloading, .verifying, .installing: true
@@ -93,22 +94,26 @@ public final class UpdateCoordinator: ObservableObject {
             guard userInitiated else { return }
             cleanStaging()
         }
-        selectedRelease = nil
+        selectedReleases = []
         state = .checking
         defer { preferences.lastUpdateCheckDate = Date() }
         do {
-            let release = try await service.fetch(repository: AppMetadata.githubRepository,
-                                                  includePrereleases: preferences.includePrereleases,
-                                                  version: currentVersion)
+            let releases = try await service.fetchReleases(repository: AppMetadata.githubRepository,
+                                                           includePrereleases: preferences.includePrereleases,
+                                                           version: currentVersion)
             guard let current = SemanticVersion(currentVersion) else {
                 throw UpdateError.message("The installed version is not a valid semantic version.")
             }
-            if let release, let candidate = SemanticVersion(release.tag_name), candidate > current,
+            let newer = releases.filter { release in
+                guard let candidate = SemanticVersion(release.tag_name) else { return false }
+                return candidate > current
+            }
+            if let release = newer.first,
                userInitiated || preferences.skippedVersion != release.tag_name {
-                selectedRelease = release
+                selectedReleases = newer
                 state = .available(release)
             } else {
-                selectedRelease = nil
+                selectedReleases = []
                 state = .upToDate(checkedAt: Date())
             }
         } catch { state = .failed(error.localizedDescription) }
@@ -117,14 +122,16 @@ public final class UpdateCoordinator: ObservableObject {
     public func skipVersion(_ tag: String) {
         guard !isBusy else { return }
         preferences.skippedVersion = tag
-        selectedRelease = nil
+        selectedReleases = []
         cleanStaging()
         state = .idle
     }
 
     public func downloadAndStage(release: ReleaseInfo) async {
         guard !isBusy else { return }
-        selectedRelease = release
+        if selectedReleases.first != release {
+            selectedReleases = [release]
+        }
         cleanStaging()
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent("Firefly-update-\(UUID().uuidString)", isDirectory: true)

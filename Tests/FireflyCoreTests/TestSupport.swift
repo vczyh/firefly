@@ -35,9 +35,9 @@ struct StubHTTP: HTTPDataFetching {
 }
 
 func makeRelease(_ tag: String, prerelease: Bool = false, draft: Bool = false,
-                 assets: [String] = []) throws -> ReleaseInfo {
+                 body: String? = "Release notes", assets: [String] = []) throws -> ReleaseInfo {
     let base = try #require(URL(string: "https://github.com/example/firefly/releases"))
-    return ReleaseInfo(tag_name: tag, name: "Release \(tag)", body: "Release notes",
+    return ReleaseInfo(tag_name: tag, name: "Release \(tag)", body: body,
                        html_url: base.appendingPathComponent("tag/\(tag)"), published_at: "2025-05-02T12:34:56.123Z",
                        prerelease: prerelease, draft: draft,
                        assets: assets.map { ReleaseInfo.Asset(name: $0, browser_download_url: base.appendingPathComponent($0)) })

@@ -6,7 +6,7 @@ A lightweight, native macOS 13+ menu bar utility that keeps your Mac awake. Buil
 
 ## Keep your Mac awake
 
-Click the Firefly icon in the menu bar and choose how long your Mac should stay awake. In Card style, the power button starts your default session or ends the current one.
+Click the Firefly icon in the menu bar and choose how long your Mac should stay awake. In Card style, the toggle switch or Firefly icon starts your default session or ends the current one.
 
 | Session | When it ends |
 | --- | --- |
@@ -25,8 +25,8 @@ Click the Firefly icon in the menu bar and choose how long your Mac should stay 
 
 | Card style | List style |
 | :---: | :---: |
-| <img src="docs/images/style-card.png" width="348" alt="Card style with a 30-minute session, extension buttons, AC power, and the display awake"> | <img src="docs/images/style-list.png" width="220" alt="Native dark menu with a session ending at 20:30, duration choices, quick settings, and keyboard shortcuts"> |
-| See the countdown, extend a session, or toggle display sleep in one click. | Choose a session or adjust quick settings from a native macOS menu. |
+| <img src="docs/images/style-card.png" width="328" alt="Card style with an active 30-minute session, progress bar, extension buttons, and quick duration presets"> | <img src="docs/images/style-list.png" width="220" alt="Native dark menu with a session ending at 20:30, duration choices, quick settings, and keyboard shortcuts"> |
+| See the countdown, track progress, extend a session, or switch presets in one click. | Choose a session or adjust quick settings from a native macOS menu. |
 
 Switch styles during a session using the list icon in the Card footer or **Quick Settings → Switch to Card Style** in the List menu. You can also choose either style in **Settings → General → Menu Bar Style**.
 

@@ -48,7 +48,6 @@ struct PopoverView: View {
         .padding(14)
         .frame(width: 304)
         .fixedSize(horizontal: false, vertical: true)
-        .background(FireflyTheme.glassScrim)
         .background(WindowAccessor(reference: popoverHost).frame(width: 0, height: 0))
         .tint(FireflyTheme.gold)
         .onReceive(session.$lastStopReason.dropFirst()) { reason in
@@ -117,7 +116,7 @@ struct PopoverView: View {
                                     .font(.system(size: 11, weight: .medium))
                                     .padding(.horizontal, 8)
                                     .frame(height: 22)
-                                    .background(FireflyTheme.controlFill, in: Capsule())
+                                    .background(FireflyTheme.glassWell, in: Capsule())
                             }
                             .buttonStyle(FireflyInteractiveStyle(radius: 11))
                         }
@@ -132,7 +131,7 @@ struct PopoverView: View {
         GeometryReader { geo in
             let progress = sessionProgress
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.10))
+                Capsule().fill(FireflyTheme.segmentTrack)
                 if progress > 0 {
                     Capsule()
                         .fill(LinearGradient(colors: [FireflyTheme.amber, FireflyTheme.gold],
@@ -212,7 +211,14 @@ struct PopoverView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(selected ? FireflyTheme.amber.opacity(0.18) : FireflyTheme.controlFill, in: shape)
+            .background(selected ? FireflyTheme.glassWellSelected : FireflyTheme.glassWell, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    selected ? FireflyTheme.glassWellSelectedStroke : FireflyTheme.glassWellStroke,
+                    lineWidth: selected ? 0.75 : 0.5
+                )
+                .allowsHitTesting(false)
+            }
             .overlay(alignment: .topTrailing) {
                 if selected {
                     Image(systemName: "checkmark")

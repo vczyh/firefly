@@ -11,11 +11,15 @@ enum FireflyTheme {
     static let controlFill = Color.primary.opacity(0.08)
     static let controlHover = Color.primary.opacity(0.13)
     static let controlPressed = Color.primary.opacity(0.18)
-    static let glassScrim = Color(nsColor: .windowBackgroundColor).opacity(0.22)
-    static let glassTextControl = Color.primary.opacity(0.84)
-    static let glassTextMuted = Color.primary.opacity(0.68)
-    static let segmentTrack = Color.primary.opacity(0.09)
-    static let segmentThumb = adaptiveAlpha(light: (1, 1, 1, 0.94), dark: (1, 1, 1, 0.18))
+    static let glassWell = adaptiveAlpha(light: (0, 0, 0, 0.065), dark: (0, 0, 0, 0.30))
+    static let glassWellStroke = adaptiveAlpha(light: (0, 0, 0, 0.06), dark: (1, 1, 1, 0.09))
+    static let glassWellSelected = adaptiveAlpha(light: (1, 0.72, 0.12, 0.22), dark: (0.96, 0.68, 0.10, 0.26))
+    static let glassWellSelectedStroke = adaptiveAlpha(light: (0.78, 0.48, 0, 0.32), dark: (1, 0.78, 0.28, 0.45))
+    static let glassInnerButton = adaptiveAlpha(light: (1, 1, 1, 0.72), dark: (1, 1, 1, 0.12))
+    static let glassTextControl = Color.primary.opacity(0.90)
+    static let glassTextMuted = Color.primary.opacity(0.74)
+    static let segmentTrack = adaptiveAlpha(light: (0, 0, 0, 0.08), dark: (0, 0, 0, 0.32))
+    static let segmentThumb = adaptiveAlpha(light: (1, 1, 1, 0.94), dark: (1, 1, 1, 0.24))
     static let groupFill = adaptiveAlpha(light: (1, 1, 1, 0.72), dark: (1, 1, 1, 0.055))
     static let groupStroke = Color.primary.opacity(0.085)
 
@@ -238,7 +242,7 @@ struct FireflyControlBadge: View {
                     .fill(LinearGradient(colors: [FireflyTheme.amber, FireflyTheme.amberDeep],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
             } else {
-                Circle().fill(FireflyTheme.controlFill)
+                Circle().fill(FireflyTheme.glassWell)
             }
             FireflyGlyphView(color: awake ? .white : .primary, size: size * 0.56)
                 .opacity(awake ? 1 : 0.72)

@@ -316,20 +316,68 @@ struct SettingsView: View {
                 updateProgress
 
                 if let release = updates.availableRelease {
+                    let releases = updates.availableReleases.isEmpty ? [release] : updates.availableReleases
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("What's New").font(.system(size: 12, weight: .semibold))
-                        ScrollView {
-                            Text(releaseNotes(release.body))
-                                .font(.system(size: 12))
-                                .foregroundStyle(.primary)
-                                .lineSpacing(3.5)
-                                .textSelection(.enabled)
-                                .tint(FireflyTheme.amberText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("What's New").font(.system(size: 12, weight: .semibold))
+                            Spacer(minLength: 0)
+                            if releases.count > 1 {
+                                Text("\(releases.count) versions")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        .frame(maxHeight: 120)
+                        ScrollView {
+                            if releases.count > 1 {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    ForEach(Array(releases.enumerated()), id: \.element.tag_name) { index, item in
+                                        if index > 0 { Divider() }
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            HStack(spacing: 6) {
+                                                Text(item.tag_name)
+                                                    .font(.system(size: 11.5, weight: .semibold))
+                                                    .monospacedDigit()
+                                                    .foregroundStyle(index == 0 ? FireflyTheme.amberText : .primary)
+                                                if item.prerelease {
+                                                    Text("Pre-release")
+                                                        .font(.system(size: 9.5, weight: .semibold))
+                                                        .foregroundStyle(.secondary)
+                                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                                        .background(FireflyTheme.controlFill, in: Capsule())
+                                                }
+                                                Spacer(minLength: 0)
+                                                if let date = item.publishedAt {
+                                                    Text(date.formatted(date: .abbreviated, time: .omitted))
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                            }
+                                            Text(releaseNotes(item, stripFooter: true))
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(.primary)
+                                                .lineSpacing(3.5)
+                                                .textSelection(.enabled)
+                                                .tint(FireflyTheme.amberText)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+                                    }
+                                }
+                                .padding(.trailing, 4)
+                            } else {
+                                Text(releaseNotes(release, stripFooter: false))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.primary)
+                                    .lineSpacing(3.5)
+                                    .textSelection(.enabled)
+                                    .tint(FireflyTheme.amberText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .frame(maxHeight: releases.count > 1 ? 168 : 120)
                     }
+
+                    Divider()
 
                     Label(installability.explanation, systemImage: "info.circle")
                         .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.secondary)
@@ -401,12 +449,10 @@ struct SettingsView: View {
             .background(highlight ? FireflyTheme.amber.opacity(0.16) : FireflyTheme.controlFill, in: Capsule())
     }
 
-    private func releaseNotes(_ body: String?) -> AttributedString {
-        guard let body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return AttributedString("No release notes provided.")
-        }
-        return (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(body)
+    private func releaseNotes(_ release: ReleaseInfo, stripFooter: Bool) -> AttributedString {
+        let notes = release.formattedNotes(stripFullChangelogFooter: stripFooter)
+        return (try? AttributedString(markdown: notes, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(notes)
     }
 
     private var badgeColor: Color {
